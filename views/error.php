@@ -1,0 +1,1 @@
+<div class="page-header"><div><p class="eyebrow">THÔNG BÁO</p><h1>Không thể hoàn tất</h1></div></div><div class="panel"><p><?=e($error??'Đã có lỗi.')?></p><a class="btn" href="<?=e(url())?>">Về tổng quan</a></div>

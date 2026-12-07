@@ -1,0 +1,1 @@
+<?php if(Auth::user()): ?></div><footer class="footer">CafeFlow AI · Quản lý bán hàng & nguyên liệu · HUTECH MAN104 <span>PHP / MySQL · Giao diện đồng bộ</span></footer></main></div><?php else: ?></main><?php endif; ?><script src="assets/app.js"></script></body></html>

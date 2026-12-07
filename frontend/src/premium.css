@@ -1,0 +1,119 @@
+/* CafeFlow AI Premium — Design System v2
+   Presentation-only improvements. Existing PHP API, schema and business logic stay unchanged. */
+:root {
+  --cf-cream:#faf6ef;--cf-oat:#f1e8db;--cf-paper:#fffcf7;
+  --cf-espresso:#3c251a;--cf-primary:#6b3a1f;--cf-amber:#c9833a;
+  --cf-line:#e8ded0;--cf-ink:#32251c;
+}
+html {scroll-behavior:smooth}
+body{background:var(--cf-cream);color:var(--cf-ink);font-feature-settings:'tnum' 1}
+::selection{background:#e1b986;color:#3d2416}
+:focus-visible{outline:3px solid #cd8a41;outline-offset:3px}
+.skip-link{position:fixed;z-index:500;top:-100px;left:20px;padding:13px 20px;border-radius:8px;background:#fff;color:#3c251a;box-shadow:0 10px 24px #38231633}
+.skip-link:focus{top:15px}
+/* One polished visual language across every route */
+.app-layout{background:radial-gradient(circle at 80% 5%,#f5e7d4 0,transparent 28%),#faf6ef}
+.sidebar{background:linear-gradient(168deg,#3b261b 0%,#382218 66%,#2b1b14 100%);box-shadow:12px 0 35px #5036200a;border-right:1px solid #87634155}
+.sidebar-brand{border-bottom:1px solid #ffffff13;margin-bottom:25px;padding-bottom:28px}
+.brand-symbol{width:45px;height:45px;background:linear-gradient(145deg,#e0ab72,#b57234);box-shadow:0 8px 25px #1a100d3d;border:1px solid #f5ce9c66}
+.brand-name{font-size:23px}
+.sidebar-subtitle{color:#bb977e;margin-bottom:5px}
+.sidebar-nav{gap:5px}
+.nav-item{min-height:44px;border:1px solid transparent;letter-spacing:.01em;font-size:12.5px}
+.nav-item.active{background:linear-gradient(100deg,#f2d4ac,#dca76e);color:#382319;box-shadow:0 5px 18px #0f08083d;font-weight:800}
+.nav-item:not(.active):hover{background:#ffffff13;border-color:#ffffff17;transform:translateX(2px)}
+.sidebar-support{background:#ffffff0d;border:1px solid #ffffff20;border-radius:14px;padding:15px}
+.sidebar-support svg{color:#dfac67;flex-shrink:0}
+.profile{padding-top:17px}
+.topbar{height:78px;background:#fffaf4dc;backdrop-filter:blur(16px);border-color:#e9dfd1;position:sticky;top:0;z-index:40}
+.page-wrap{padding-top:35px;max-width:1600px}
+.page-title{margin-bottom:30px;padding-bottom:20px;border-bottom:1px solid #e9ddcc}
+.page-title h1{font-size:clamp(31px,3.3vw,48px);line-height:1.17}
+.page-title h1 em{font-style:italic;color:#a9682e;font-weight:600}
+.page-title p{max-width:590px;font-size:13px}
+.eyebrow{color:#986234;letter-spacing:.19em;font-size:10px}
+.panel,.stat-card,.cart-panel,.menu-card,.product-card,.chat-frame{background:var(--cf-paper);border-color:var(--cf-line);box-shadow:0 4px 20px #49301a08}
+.panel{border-radius:18px;padding:25px}
+.panel-head{border-bottom:1px solid #f0e7db;padding-bottom:16px;margin-bottom:20px}
+.panel-head h3{font-family:'Be Vietnam Pro',serif;font-size:21px;font-weight:700}
+.btn{min-height:43px;border-radius:11px;font-size:12px;box-shadow:none}
+.btn-primary{background:linear-gradient(115deg,#6b3a1f,#86502b);box-shadow:0 4px 14px #6b3a1f20}
+.btn-primary:hover{background:linear-gradient(115deg,#80482a,#9b633a);transform:translateY(-1px)}
+.btn-outline:hover{border-color:#cba57d}
+input,select,textarea{background:#fffefa;border-color:#e4d8c8;min-height:42px}
+.status{font-size:10px;font-weight:700;padding:6px 10px}
+.stat-card{position:relative;overflow:hidden;border-radius:18px;padding:22px;transition:transform .2s,box-shadow .2s}
+.stat-card:before{content:'';height:3px;background:linear-gradient(90deg,#ac7749,#ecc48d);position:absolute;top:0;left:0;right:0;opacity:.55}
+.stat-card:hover{transform:translateY(-3px);box-shadow:0 13px 30px #3c27121a}
+.stat-value{font-size:clamp(23px,2.3vw,33px)}
+.stat-icon{background:#f2e5d4;color:#955e31;border:1px solid #ead4b8}
+.stats-grid{gap:18px;margin-bottom:26px}
+.table-scroll{border-radius:12px;border:1px solid #eee5da}
+thead{background:#f3ebdf}
+th{padding:15px 16px;color:#8e6d53}
+td{padding:16px;border-bottom-color:#efe7dd}
+tbody tr:last-child td{border-bottom:0}
+tbody tr:hover{background:#f7f0e7}
+/* Dashboard: distinctive high-end coffee brand hero */
+.dashboard-welcome{display:flex;min-height:224px;position:relative;align-items:center;justify-content:space-between;overflow:hidden;background:radial-gradient(circle at 78% 14%,#8e5b3688,transparent 28%),linear-gradient(122deg,#3c261a,#66402a 75%,#8b603a);border:1px solid #98714d;border-radius:22px;color:#fff5e8;padding:30px 43px;margin-bottom:31px;box-shadow:0 16px 36px #57351e21}
+.dashboard-welcome-copy{position:relative;z-index:2;max-width:640px}
+.dashboard-welcome .eyebrow{color:#e5bb89;margin-bottom:14px}
+.welcome-title{font:700 clamp(26px,3.2vw,40px)/1.22 'Be Vietnam Pro',serif;letter-spacing:-.027em}
+.welcome-title em{color:#efbf86;font-style:italic}
+.dashboard-welcome p{color:#e6d4c3;font-size:12px;max-width:480px;margin:13px 0}
+.welcome-pills{display:flex;flex-wrap:wrap;gap:9px;margin-top:22px}
+.welcome-pills span{display:flex;align-items:center;gap:6px;padding:8px 11px;border:1px solid #ffffff38;border-radius:100px;font-weight:700;font-size:10px;color:#f6dfbc;background:#ffffff0c}
+.welcome-decoration{position:relative;width:225px;height:172px;flex:none;transform:rotate(-12deg);margin-right:40px}
+.coffee-cup{position:absolute;top:18px;left:38px;width:142px;height:142px;border:16px solid #f3dfc3;border-radius:50%;background:radial-gradient(circle at 38% 31%,#b9804e,#6c381f 65%,#422012);box-shadow:0 12px 32px #1f100a88, inset 0 0 0 6px #e6c297}
+.coffee-cup:after{content:'';position:absolute;top:27px;right:-43px;width:45px;height:60px;border:14px solid #efd9b9;border-left:0;border-radius:0 50% 50% 0}
+.cup-foam{color:#f7ddb0;text-align:center;font:80px 'Be Vietnam Pro',serif;line-height:102px;opacity:.8}
+.coffee-saucer{position:absolute;width:205px;height:42px;border:9px solid #d4a674;border-radius:50%;bottom:0;left:8px;opacity:.58}
+.dashboard-section-heading{display:flex;align-items:end;justify-content:space-between;margin:0 0 16px;gap:14px}
+.dashboard-section-heading h2{font:700 25px 'Be Vietnam Pro',serif;margin:0;color:#462c1d}
+.dashboard-section-heading .eyebrow{margin-bottom:5px}
+.section-note{font-size:11px;color:#a18b77}
+/* POS: legibility and speed first */
+.pos-info-strip{margin-bottom:21px;background:#f2e7d7;border:1px solid #e5d2b8;display:flex;align-items:center;justify-content:space-between;gap:15px;padding:13px 17px;border-radius:13px;color:#6e4b2d;font-size:11px}
+.pos-info-strip span{display:flex;align-items:center;gap:8px;font-size:10px;letter-spacing:.08em;font-weight:800}
+.pos-info-strip strong{font-size:11px}
+.pos-info-end{letter-spacing:normal!important}
+.pos-grid{gap:24px}
+.product-grid,.menu-grid{gap:17px}
+.product-card{border-radius:18px;box-shadow:0 3px 12px #49301a0b}
+.product-card:hover{border-color:#bb8a60;box-shadow:0 12px 28px #41281323;transform:translateY(-4px)}
+.product-visual{height:161px;position:relative;overflow:hidden}
+.product-visual:before,.menu-card-art:before{content:'';width:142px;height:142px;position:absolute;border:17px solid #ffffff55;border-radius:50%;left:50%;top:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 12px #ffffff24,inset 0 0 0 10px #4c28191b}
+.product-visual svg,.menu-card-art svg{z-index:2;filter:drop-shadow(0 4px 8px #5e37242b);transform:scale(1.28)}
+.product-card:after{content:'CHỌN MÓN';position:absolute;top:10px;right:11px;padding:5px 9px;background:#fff9efb8;border:1px solid #fff8;border-radius:100px;font-size:9px;color:#69452b;font-weight:800;letter-spacing:.09em}
+.product-card{position:relative}
+.visual-0{background:linear-gradient(145deg,#ead2b0,#c58b5d)}.visual-1{background:linear-gradient(145deg,#d9e0ce,#9baa8f)}.visual-2{background:linear-gradient(145deg,#e8c7ae,#c59370)}.visual-3{background:linear-gradient(145deg,#f2e4d0,#ceaf81)}.visual-4{background:linear-gradient(145deg,#d9d4cb,#b4ada2)}
+.product-details{padding:17px}
+.product-details h4{font-size:14px;margin-bottom:18px}
+.product-price{font-size:16px}
+.add-circle{background:linear-gradient(145deg,#8f5835,#55301b);height:33px;width:33px}
+.category-tabs button{min-height:38px;transition:background .18s,transform .18s}
+.category-tabs button:hover{transform:translateY(-1px)}
+.cart-panel{border-radius:19px;top:98px;box-shadow:0 10px 40px #4a2e1812}
+.cart-heading{background:#faf3e9}
+.cart-heading h3{font-size:23px}
+.cart-checkout{background:#f8f0e5}
+.cart-total strong{font-size:27px}
+.chat-frame{box-shadow:0 12px 30px #4b321414}
+.chat-top{background:#fbf2e7}
+.chat-bot-icon{background:linear-gradient(145deg,#87532e,#4a2b19)}
+.chat-ai{background:#f3e7d6}
+.login-art{background:radial-gradient(circle at 85% 5%,#c58b5a55,transparent 35%),linear-gradient(120deg,#251710,#523322 60%,#754a2c)}
+.login-bean-scene{position:absolute;inset:0;overflow:hidden;pointer-events:none;opacity:.52}
+.bean{position:absolute;background:#aa7242;border-radius:60% 40% 60% 40%;width:120px;height:165px;transform:rotate(35deg);box-shadow:inset 12px 8px 30px #3b1e1299,0 25px 60px #180c0855}
+.bean:after{content:'';position:absolute;top:14%;left:49%;height:72%;width:6px;background:#3a1f17b3;border-radius:50%;transform:rotate(-14deg)}
+.bean-a{right:14%;top:15%;transform:rotate(22deg)}.bean-b{right:7%;top:52%;transform:rotate(-42deg) scale(.8)}.bean-c{right:40%;top:10%;transform:rotate(70deg) scale(.5)}.bean-d{right:38%;top:68%;transform:rotate(8deg) scale(.35)}
+.login-art-content{z-index:2}
+.login-form{background:#fffdf9;padding:38px;border:1px solid #ebdfcf;border-radius:22px;box-shadow:0 20px 60px #3d291118}
+.login-form-area{background:radial-gradient(circle at 70% 20%,#f1dfc7,transparent 42%),#faf6ef}
+.login-form input{min-height:48px}
+.login-form .btn{min-height:51px}
+/* Small screens maintain the same tokens and hierarchy */
+@media(max-width:1200px){.welcome-decoration{margin-right:0;transform:scale(.78) rotate(-12deg)}}
+@media(max-width:920px){.topbar{position:relative}.welcome-decoration{display:none}.dashboard-welcome{padding:28px}.pos-info-end{display:none}}
+@media(max-width:650px){.login-form{padding:23px}.dashboard-welcome{min-height:0;padding:25px 22px}.welcome-title{font-size:28px}.welcome-pills{margin-top:13px}.dashboard-section-heading{align-items:start}.section-note{display:none}.pos-info-strip{flex-wrap:wrap}.pos-info-strip strong{width:100%}.panel{padding:17px}.stat-card{padding:15px}.page-wrap{padding-top:22px}.product-visual{height:115px}.product-visual:before{width:110px;height:110px}.product-price{font-size:13px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}

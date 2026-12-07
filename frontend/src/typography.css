@@ -1,0 +1,102 @@
+/* CafeFlow AI — Typography System V3
+ * Be Vietnam Pro for dense operations UI; Playfair Display for intentional branding only.
+ * Loaded after style.css and premium.css so this file is the single typography source of truth.
+ * All customer/business data and PHP/MySQL behavior remain unchanged.
+ */
+:root {
+  --font-ui: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-brand: 'Playfair Display', Georgia, serif;
+  --type-xs: 12px;
+  --type-sm: 13px;
+  --type-base: 14px;
+  --type-md: 16px;
+  --type-lg: 18px;
+  --type-xl: 20px;
+  --type-title: clamp(28px, 2.5vw, 34px);
+  --type-metric: clamp(26px, 2.3vw, 32px);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  font-synthesis: none;
+}
+html,body,#root {font-family:var(--font-ui)}
+body {line-height:1.6; -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility}
+button,input,select,textarea,table,th,td {font-family:var(--font-ui)}
+button,input,select,textarea {font-size:var(--type-base)}
+input,select,textarea {min-height:44px;line-height:1.5}
+input::placeholder,textarea::placeholder {color:#978674;opacity:1}
+button, .btn {font-weight:600}
+/* Brand typography is used sparingly, never for transactional information */
+.brand-name,.brand,.splash,.login-big,.welcome-title,.cup-foam {font-family:var(--font-brand)}
+.brand-name {font-size:24px;line-height:1.22;letter-spacing:-.035em}
+.brand-name small {font:600 11px/1.5 var(--font-ui);letter-spacing:.09em}
+.login-big {font-size:clamp(42px,5.5vw,76px);line-height:1.12}
+.welcome-title {font:700 clamp(26px,2.75vw,38px)/1.25 var(--font-brand);letter-spacing:-.02em}
+.welcome-title em,.login-big i {font-family:var(--font-brand)}
+/* Headings are utility-first: sans for clarity, amber accent remains */
+h1,h2,h3,h4,h5,h6,.page-title h1,.panel-head h3,.dashboard-section-heading h2,
+.cart-heading h3,.dialog-head h3,.menu-card-content h3,.success-screen h2 {font-family:var(--font-ui);letter-spacing:-.025em}
+.page-title h1 {font-size:var(--type-title);line-height:1.3;font-weight:700;margin-bottom:8px}
+.page-title h1 em {font-family:var(--font-ui);font-style:normal;font-weight:700;color:#aa6b32}
+.page-title p {font-size:var(--type-base);line-height:1.65}
+.panel-head h3,.dashboard-section-heading h2,.cart-heading h3 {font-size:var(--type-lg);font-weight:700;line-height:1.45}
+.dialog-head h3 {font-size:var(--type-xl);line-height:1.4}
+.menu-card-content h3 {font-size:var(--type-md);line-height:1.45}
+.product-details h4 {font-size:var(--type-base);line-height:1.55;min-height:0}
+.login-form h1 {font-size:clamp(27px,2.9vw,34px);line-height:1.3}
+.login-art-content>p,.login-form>.muted {font-size:var(--type-base)}
+/* Labels / meta are readable even at native 100% browser zoom */
+.eyebrow,.sidebar-subtitle {font-size:var(--type-xs);line-height:1.5;letter-spacing:.10em;font-weight:700}
+.fineprint,.section-note,.login-footnote,.login-chip {font-size:var(--type-xs);line-height:1.65}
+.nav-item {font-size:var(--type-base);font-weight:500;line-height:1.45;min-height:44px}
+.nav-item.active {font-weight:700}
+.sidebar-support,.sidebar-support small,.profile-copy strong,.profile-copy small {font-size:var(--type-xs);line-height:1.6}
+.breadcrumbs {font-size:var(--type-sm);letter-spacing:0}
+.page-title {gap:20px}
+.stat-head,.stat-hint {font-size:var(--type-sm);line-height:1.5}
+.stat-value {font-size:var(--type-metric);font-weight:700;letter-spacing:-.035em;line-height:1.35;overflow-wrap:anywhere;white-space:normal;font-variant-numeric:tabular-nums}
+.btn {font-size:var(--type-base);min-height:44px;line-height:1.5;padding:10px 16px;letter-spacing:0}
+.icon-btn {width:40px;height:40px}
+.status {font-size:var(--type-xs);line-height:1.35;letter-spacing:0}
+.form-field>span,.form-field>label {font-size:var(--type-base);font-weight:600;line-height:1.5}
+.checkline,.error-note,.empty p {font-size:var(--type-base)}
+.panel-head p,.line-item small {font-size:var(--type-sm)}
+/* All data tables share the same readable numeric and text scale */
+table {font-size:var(--type-base);font-variant-numeric:tabular-nums;line-height:1.55}
+th {font-size:var(--type-xs);letter-spacing:.055em;white-space:nowrap}
+td {font-size:var(--type-base);line-height:1.55}
+.cell-strong {font-weight:700}
+.rank-item,.rank-name,.text-link {font-size:var(--type-base)}
+.rank-num {font-family:var(--font-ui);font-size:var(--type-lg);font-weight:700}
+/* POS and inventory controls */
+.pos-info-strip,.pos-info-strip span,.pos-info-strip strong {font-size:var(--type-sm);letter-spacing:0}
+.search-box input,.category-tabs button {font-size:var(--type-base)}
+.category-tabs button {min-height:42px;font-weight:600}
+.product-price,.price-text {font-size:var(--type-md);font-weight:700}
+.product-card:after {font-size:11px;letter-spacing:.04em}
+.cart-info strong,.cart-line>strong,.cart-total span,.cart-counter,.qty-controls span {font-size:var(--type-base)}
+.cart-info small,.recipe-row small {font-size:var(--type-xs)}
+.cart-total strong {font-size:clamp(22px,2.3vw,28px);font-weight:700}
+.qty-controls button {width:32px;height:32px}
+.recipe-row strong {font-size:var(--type-base)}
+.chat-top strong,.chat-bubble,.chat-input input {font-size:var(--type-base)}
+.chat-top small {font-size:var(--type-xs)}
+.chat-suggestions button {font-size:var(--type-sm);padding:9px 12px;line-height:1.45}
+.settings-list>div,.settings-note,.dashboard-welcome p {font-size:var(--type-base)}
+.welcome-pills span {font-size:var(--type-xs)}
+/* Chart legibility when Recharts uses inline tick sizes */
+.recharts-cartesian-axis-tick text,.recharts-legend-item-text,.recharts-tooltip-wrapper {font-family:var(--font-ui)!important}
+/* Mobile: keep readable typography, reduce spacing rather than shrink text */
+@media(max-width:650px){
+  :root {--type-title:27px;--type-metric:clamp(22px,5.4vw,29px)}
+  .page-title h1 {font-size:var(--type-title)}
+  .nav-item,.btn,table,td,.product-details h4,.cart-info strong {font-size:var(--type-base)}
+  .stat-head,.stat-hint {font-size:12px}
+  .stat-value {font-size:var(--type-metric)}
+  .product-price {font-size:14px}
+  .login-form h1 {font-size:28px}
+  .login-big {font-size:40px}
+  .welcome-title {font-size:28px}
+  .chat-bubble {font-size:14px}
+  .topbar {min-height:70px}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
