@@ -1,0 +1,102 @@
+name: CafeFlow CI-CD
+on:
+  push:
+    branches: [develop, main, master]
+    tags: ['v*']
+  pull_request:
+    branches: [develop, main, master]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      db:
+        image: mariadb:10.11
+        env:
+          MARIADB_DATABASE: cafeflow_ai
+          MARIADB_USER: ci
+          MARIADB_PASSWORD: temporary-ci-only
+          MARIADB_RANDOM_ROOT_PASSWORD: 'yes'
+        ports: ['3306/tcp']
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      DB_HOST: 127.0.0.1
+      DB_NAME: cafeflow_ai
+      DB_USER: ci
+      DB_PASSWORD: temporary-ci-only
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, mbstring
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check PHP syntax
+        run: |
+          test -f api.php
+          git ls-files -z '*.php' | xargs -0 -n1 php -l
+      - name: Load disposable schema and run PAY-05
+        env:
+          DB_PORT: ${{ job.services.db.ports[3306] }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CAFEFLOW_QA_PASSWORD="$(openssl rand -hex 18)"
+          php <<'PHP'
+          <?php
+          require 'app/Database.php';
+          $db = Database::get();
+          foreach (['schema','demo_seed'] as $file) {
+              $db->exec(file_get_contents("database/$file.sql"));
+          }
+          $insert = $db->prepare('INSERT INTO users (username,full_name,role,password_hash) VALUES (?,?,?,?)');
+          foreach (['admin','manager','cashier'] as $role) {
+              $insert->execute(["pay05_qa_$role","QA $role",$role,password_hash(getenv('CAFEFLOW_QA_PASSWORD'),PASSWORD_DEFAULT)]);
+          }
+          PHP
+          php scripts/smoke.php | tee "$RUNNER_TEMP/smoke.txt"
+          if grep -Eq 'FAIL|DB NOT READY' "$RUNNER_TEMP/smoke.txt"; then exit 1; fi
+          PHP_CLI_SERVER_WORKERS=4 php -S 127.0.0.1:8787 > "$RUNNER_TEMP/server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          curl -sS --retry 8 --retry-connrefused --retry-delay 1 http://127.0.0.1:8787/api.php -o /dev/null
+          python3 tests/pay05_api.py --url http://127.0.0.1:8787/api.php \
+            --utc-day "$(date -u +%F)" --confirm-disposable-seed --json "$RUNNER_TEMP/pay05.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: QA-PAY05
+          path: |
+            ${{ runner.temp }}/pay05.json
+            ${{ runner.temp }}/smoke.txt
+          if-no-files-found: warn
+      - name: Build React
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+          test -s ../web/index.html
+      - name: Package web application
+        if: github.event_name != 'pull_request'
+        run: |
+          mkdir -p dist/CafeFlow_AI
+          cp -R app assets views web index.php api.php .htaccess dist/CafeFlow_AI/
+          cd dist
+          zip -qr CafeFlow_AI.zip CafeFlow_AI -x '*/.env*' '*.log' '*.sql' '*.pem' '*.key'
+          unzip -tq CafeFlow_AI.zip
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: CafeFlow-web-${{ github.sha }}
+          path: dist/CafeFlow_AI.zip
+          if-no-files-found: error
