@@ -10,6 +10,9 @@ permissions:
   contents: read
 jobs:
   verify:
+    defaults:
+      run:
+        working-directory: CafeFlow_AI
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
@@ -81,7 +84,7 @@ jobs:
             ${{ runner.temp }}/smoke.txt
           if-no-files-found: warn
       - name: Build React
-        working-directory: frontend
+        working-directory: CafeFlow_AI/frontend
         run: |
           npm ci
           npm run build
@@ -98,5 +101,5 @@ jobs:
         if: github.event_name != 'pull_request'
         with:
           name: CafeFlow-web-${{ github.sha }}
-          path: dist/CafeFlow_AI.zip
+          path: CafeFlow_AI/dist/CafeFlow_AI.zip
           if-no-files-found: error
