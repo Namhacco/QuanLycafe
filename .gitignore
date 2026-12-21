@@ -3,3 +3,12 @@
 .DS_Store
 .idea/
 .vscode/
+
+# Local test accounts
+CafeFlow_AI/.dev-accounts.txt
+CafeFlow_AI/frontend/dist/
+CafeFlow_AI/exports/
+
+# Local tooling and dependencies
+.claude/
+CafeFlow_AI/frontend/node_modules/

@@ -21,22 +21,29 @@ final class CafeService {
         if(!in_array($table,['categories','menu_items','ingredients','users'],true))throw new InvalidArgumentException('Unknown table');
         if($table==='menu_items') return $this->db->query('SELECT m.*,c.name AS category_name FROM menu_items m LEFT JOIN categories c ON c.id=m.category_id ORDER BY m.is_active DESC,m.name')->fetchAll();
         if($table==='ingredients')return $this->db->query('SELECT * FROM ingredients ORDER BY name')->fetchAll();
-        if($table==='users')return $this->db->query('SELECT id,username,full_name,role,is_active,created_at FROM users ORDER BY id')->fetchAll();
+        if($table==='users')return $this->db->query('SELECT id,username,full_name,role,hourly_rate,pay_type,is_active,created_at,face_descriptor IS NOT NULL has_face FROM users ORDER BY id')->fetchAll();
         return $this->db->query('SELECT * FROM categories ORDER BY name')->fetchAll();
     }
-    public function dashboard():array {
-        $a=$this->db->query("SELECT COUNT(*) orders,COALESCE(SUM(total),0) revenue FROM orders WHERE status='paid' AND DATE(created_at)=CURDATE()")->fetch();
+    /** @param ?int $userId when set (cashier), sales figures only count that user's own orders. */
+    public function dashboard(?int $userId=null):array {
+        $own=$userId?" AND created_by=".(int)$userId:"";$ownO=$userId?" WHERE o.created_by=".(int)$userId:"";
+        $a=$this->db->query("SELECT COUNT(*) orders,COALESCE(SUM(total),0) revenue FROM orders WHERE status='paid' AND DATE(created_at)=CURDATE()$own")->fetch();
         $a['low_stock']=$this->db->query('SELECT COUNT(*) FROM ingredients WHERE stock_qty<=min_qty')->fetchColumn();
         $a['menu_count']=$this->db->query('SELECT COUNT(*) FROM menu_items WHERE is_active=1')->fetchColumn();
-        $a['recent']=$this->db->query('SELECT o.id,o.order_code,o.total,o.status,o.payment_method,o.created_at,u.full_name FROM orders o LEFT JOIN users u ON u.id=o.created_by ORDER BY o.id DESC LIMIT 8')->fetchAll();
+        $a['recent']=$this->db->query("SELECT o.id,o.order_code,o.total,o.status,o.payment_method,o.created_at,o.order_type,o.table_label,u.full_name FROM orders o LEFT JOIN users u ON u.id=o.created_by$ownO ORDER BY o.id DESC LIMIT 8")->fetchAll();
+        $a['revenue_yesterday']=$this->db->query("SELECT COALESCE(SUM(total),0) FROM orders WHERE status='paid' AND DATE(created_at)=CURDATE()-INTERVAL 1 DAY$own")->fetchColumn();
+        $a['hourly']=$this->db->query("SELECT HOUR(created_at) hour,COUNT(*) orders,SUM(total) revenue FROM orders WHERE status='paid' AND DATE(created_at)=CURDATE()$own GROUP BY HOUR(created_at) ORDER BY hour")->fetchAll();
+        $a['week']=$this->db->query("SELECT DATE(created_at) day,SUM(total) revenue,COUNT(*) orders FROM orders WHERE status='paid' AND DATE(created_at)>=CURDATE()-INTERVAL 6 DAY$own GROUP BY DATE(created_at) ORDER BY day")->fetchAll();
+        $a['low_items']=$this->db->query('SELECT id,name,unit,stock_qty,min_qty FROM ingredients WHERE stock_qty<=min_qty ORDER BY stock_qty/NULLIF(min_qty,0) LIMIT 5')->fetchAll();
         return $a;
     }
     public function upsertMenu(array $v):void {
         $name=trim((string)$v['name']);if($name===''||strlen($name)>480) throw new DomainException('Tên món phải có 1–160 ký tự.');
         $price=(float)$v['price'];if($price<0||!is_finite($price))throw new DomainException('Giá món không hợp lệ.');
         $category=(int)$v['category_id'];$id=(int)($v['id']??0);$active=(int)($v['is_active']??1);
-        if($id){$s=$this->db->prepare('UPDATE menu_items SET name=?,category_id=?,price=?,is_active=? WHERE id=?');$s->execute([$name,$category?:null,$price,$active,$id]);}
-        else {$s=$this->db->prepare('INSERT INTO menu_items(name,category_id,price,is_active) VALUES(?,?,?,?)');$s->execute([$name,$category?:null,$price,$active]);}
+        $icon=mb_substr(trim((string)($v['icon']??'')),0,16);$desc=mb_substr(trim((string)($v['description']??'')),0,300);
+        if($id){$s=$this->db->prepare('UPDATE menu_items SET name=?,category_id=?,price=?,is_active=?,icon=?,description=? WHERE id=?');$s->execute([$name,$category?:null,$price,$active,$icon?:null,$desc?:null,$id]);}
+        else {$s=$this->db->prepare('INSERT INTO menu_items(name,category_id,price,is_active,icon,description) VALUES(?,?,?,?,?,?)');$s->execute([$name,$category?:null,$price,$active,$icon?:null,$desc?:null]);}
     }
     public function upsertIngredient(array $v):void {
         $name=trim((string)$v['name']);$unit=trim((string)$v['unit']);if($name===''||$unit==='')throw new DomainException('Tên và đơn vị là bắt buộc.');
@@ -44,8 +51,9 @@ final class CafeService {
         $stock=(float)$v['stock_qty'];$min=(float)$v['min_qty'];$cost=(float)$v['unit_cost'];
         if(min($stock,$min,$cost)<0)throw new DomainException('Số lượng/chi phí không được âm.');
         $id=(int)($v['id']??0);
-        if($id){$s=$this->db->prepare('UPDATE ingredients SET name=?,unit=?,min_qty=?,unit_cost=? WHERE id=?');$s->execute([$name,$unit,$min,$cost,$id]);}
-        else {$s=$this->db->prepare('INSERT INTO ingredients(name,unit,stock_qty,min_qty,unit_cost) VALUES(?,?,?,?,?)');$s->execute([$name,$unit,$stock,$min,$cost]);}
+        $cat=mb_substr(trim((string)($v['category']??''))?:'Khác',0,60);
+        if($id){$s=$this->db->prepare('UPDATE ingredients SET name=?,unit=?,min_qty=?,unit_cost=?,category=? WHERE id=?');$s->execute([$name,$unit,$min,$cost,$cat,$id]);}
+        else {$s=$this->db->prepare('INSERT INTO ingredients(name,unit,stock_qty,min_qty,unit_cost,category) VALUES(?,?,?,?,?,?)');$s->execute([$name,$unit,$stock,$min,$cost,$cat]);}
     }
     public function restock(int $ingredientId,float $qty,int $userId,string $note):void {
         if($qty<=0||$qty>1000000)throw new DomainException('Số lượng nhập phải lớn hơn 0 và không vượt quá 1.000.000.');
@@ -66,8 +74,17 @@ final class CafeService {
     public function deleteRecipe(int $menuId,int $ingredientId):void {
         $s=$this->db->prepare('DELETE FROM recipes WHERE menu_item_id=? AND ingredient_id=?');$s->execute([$menuId,$ingredientId]);
     }
-    public function createOrder(array $cart,string $method,int $userId,string $note=''):int {
+    /** @param array{discount?:float,order_type?:string,table_label?:string,cash_received?:?float} $opts */
+    public function createOrder(array $cart,string $method,int $userId,string $note='',array $opts=[]):int {
         if(!in_array($method,['cash','transfer','sandbox'],true))throw new DomainException('Phương thức thanh toán không hợp lệ.');
+        $discount=(float)($opts['discount']??0);if($discount<0||!is_finite($discount))throw new DomainException('Giảm giá không hợp lệ.');
+        // Discount bill: a percent (10/30/100…) or a fixed amount, always with a reason (Bảo vệ, DJ, Cổ đông, order lỗi…).
+        $percent=(int)($opts['discount_percent']??0);if($percent<0||$percent>100)throw new DomainException('Phần trăm giảm giá phải từ 0 đến 100.');
+        $reason=mb_substr(trim((string)($opts['discount_reason']??'')),0,60);
+        $bank=$method==='transfer'?((int)($opts['bank']??1)===2?2:1):null;
+        $type=(string)($opts['order_type']??'take_away');if(!in_array($type,['dine_in','take_away'],true))throw new DomainException('Hình thức phục vụ không hợp lệ.');
+        $table=mb_substr(trim((string)($opts['table_label']??'')),0,30);
+        $cashReceived=isset($opts['cash_received'])&&$opts['cash_received']!==null&&$opts['cash_received']!==''?(float)$opts['cash_received']:null;
         $counts=[];
         foreach($cart as $line){$id=filter_var($line['id']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);$qty=filter_var($line['qty']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>200]]);
             if(!$id||!$qty)throw new DomainException('Món hoặc số lượng không hợp lệ.');$counts[(int)$id]=($counts[(int)$id]??0)+(int)$qty;}
@@ -86,10 +103,17 @@ final class CafeService {
             $lock=$this->db->prepare('SELECT id,name,stock_qty,unit_cost FROM ingredients WHERE id=? FOR UPDATE');$stock=[];
             foreach($need as $id=>$required){$lock->execute([$id]);$i=$lock->fetch();if(!$i)throw new DomainException('Nguyên liệu không tồn tại: '.$id);
                 if((float)$i['stock_qty']+0.000001<$required)throw new DomainException('Không đủ '.$i['name'].': cần '.$required.', hiện có '.$i['stock_qty']);$stock[$id]=$i;}
-            $total=0;$cost=0;foreach($counts as $id=>$qty)$total+=(float)$menu[$id]['price']*$qty;
+            $subtotal=0;$cost=0;foreach($counts as $id=>$qty)$subtotal+=(float)$menu[$id]['price']*$qty;
             foreach($need as $id=>$required)$cost+=$required*(float)$stock[$id]['unit_cost'];
+            if($percent>0)$discount=round($subtotal*$percent/100);
+            if($discount>$subtotal)throw new DomainException('Giảm giá không được lớn hơn tổng tiền món.');
+            if($discount>0&&$reason==='')throw new DomainException('Bill giảm giá cần ghi lý do (VD: Bảo vệ, DJ, Cổ đông, order lỗi).');
+            $total=$subtotal-$discount;
+            if($method==='cash'&&$cashReceived!==null&&$cashReceived+0.001<$total)throw new DomainException('Tiền khách đưa chưa đủ.');
+            if($method!=='cash')$cashReceived=null;
             $code='CF'.date('ymdHis').strtoupper(bin2hex(random_bytes(3)));
-            $s=$this->db->prepare("INSERT INTO orders(order_code,total,estimated_cost,payment_method,status,note,created_by) VALUES(?,?,?,?,'paid',?,?)");$s->execute([$code,$total,$cost,$method,substr($note,0,500),$userId]);$orderId=(int)$this->db->lastInsertId();
+            $s=$this->db->prepare("INSERT INTO orders(order_code,subtotal,discount,discount_percent,discount_reason,total,estimated_cost,payment_method,bank,status,order_type,table_label,cash_received,note,created_by) VALUES(?,?,?,?,?,?,?,?,?,'paid',?,?,?,?,?)");
+            $s->execute([$code,$subtotal,$discount,$percent,$discount>0?$reason:null,$total,$cost,$method,$bank,$type,$table!==''?$table:null,$cashReceived,mb_substr($note,0,500),$userId]);$orderId=(int)$this->db->lastInsertId();
             $line=$this->db->prepare('INSERT INTO order_items(order_id,menu_item_id,item_name,quantity,unit_price,line_total) VALUES(?,?,?,?,?,?)');
             foreach($counts as $id=>$qty){$m=$menu[$id];$line->execute([$orderId,$id,$m['name'],$qty,$m['price'],(float)$m['price']*$qty]);}
             $sub=$this->db->prepare('UPDATE ingredients SET stock_qty=stock_qty-? WHERE id=?');
@@ -102,16 +126,119 @@ final class CafeService {
         $s=$this->db->prepare('SELECT o.*,u.full_name FROM orders o LEFT JOIN users u ON u.id=o.created_by WHERE o.id=?');$s->execute([$id]);$o=$s->fetch();if(!$o)throw new DomainException('Không tìm thấy hóa đơn.');
         $s=$this->db->prepare('SELECT * FROM order_items WHERE order_id=?');$s->execute([$id]);$o['items']=$s->fetchAll();return $o;
     }
-    public function orders():array{return $this->db->query('SELECT o.id,o.order_code,o.created_at,o.total,o.estimated_cost,o.payment_method,o.status,u.full_name FROM orders o LEFT JOIN users u ON u.id=o.created_by ORDER BY o.id DESC LIMIT 100')->fetchAll();}
+    public function orders(array $f=[]):array{
+        $where=[];$args=[];
+        if(!empty($f['from'])){$where[]='DATE(o.created_at)>=?';$args[]=$f['from'];}
+        if(!empty($f['to'])){$where[]='DATE(o.created_at)<=?';$args[]=$f['to'];}
+        if(!empty($f['status'])&&in_array($f['status'],['paid','cancelled'],true)){$where[]='o.status=?';$args[]=$f['status'];}
+        if(!empty($f['created_by'])){$where[]='o.created_by=?';$args[]=(int)$f['created_by'];}
+        if(!empty($f['q'])){$where[]='(o.order_code LIKE ? OR o.table_label LIKE ?)';$like='%'.$f['q'].'%';$args[]=$like;$args[]=$like;}
+        $sql='SELECT o.id,o.order_code,o.created_at,o.subtotal,o.discount,o.total,o.estimated_cost,o.payment_method,o.status,o.order_type,o.table_label,u.full_name,(SELECT COALESCE(SUM(quantity),0) FROM order_items WHERE order_id=o.id) item_count FROM orders o LEFT JOIN users u ON u.id=o.created_by'.($where?' WHERE '.implode(' AND ',$where):'').' ORDER BY o.id DESC LIMIT 300';
+        $s=$this->db->prepare($sql);$s->execute($args);return $s->fetchAll();
+    }
+    /** Cancel a paid order and return every ingredient it consumed to stock, atomically. */
+    public function cancelOrder(int $id,int $userId,string $reason):void {
+        $reason=mb_substr(trim($reason),0,300);if($reason==='')throw new DomainException('Vui lòng nhập lý do hủy.');
+        $this->db->beginTransaction();
+        try{
+            $s=$this->db->prepare('SELECT id,status,order_code FROM orders WHERE id=? FOR UPDATE');$s->execute([$id]);$o=$s->fetch();
+            if(!$o)throw new DomainException('Không tìm thấy hóa đơn.');
+            if($o['status']!=='paid')throw new DomainException('Hóa đơn đã được hủy trước đó.');
+            $s=$this->db->prepare("SELECT ingredient_id,SUM(change_qty) qty FROM inventory_movements WHERE order_id=? AND movement_type='sale' GROUP BY ingredient_id ORDER BY ingredient_id");$s->execute([$id]);
+            $add=$this->db->prepare('UPDATE ingredients SET stock_qty=stock_qty+? WHERE id=?');
+            $move=$this->db->prepare("INSERT INTO inventory_movements(ingredient_id,change_qty,movement_type,order_id,note,created_by) VALUES(?,?,'cancel',?,?,?)");
+            foreach($s->fetchAll() as $r){$back=-(float)$r['qty'];if($back<=0)continue;$add->execute([$back,$r['ingredient_id']]);$move->execute([$r['ingredient_id'],$back,$id,'Hoàn kho do hủy '.$o['order_code'],$userId]);}
+            $this->db->prepare("UPDATE orders SET status='cancelled',cancelled_at=NOW(),cancelled_by=?,cancel_reason=? WHERE id=?")->execute([$userId,$reason,$id]);
+            $this->db->commit();
+        }catch(Throwable $e){$this->db->rollBack();throw $e;}
+    }
+    /** Stock count: set the counted quantity and log the difference as an adjustment. */
+    /** Write-off (hủy hàng): spoiled, spilled or expired stock, with a reason. */
+    public function waste(int $ingredientId,float $qty,int $userId,string $note):void {
+        if($qty<=0||$qty>1000000)throw new DomainException('Số lượng hủy phải lớn hơn 0.');
+        if(trim($note)==='')throw new DomainException('Nhập lý do hủy (hư, đổ, hết hạn…).');
+        $this->db->beginTransaction();
+        try{
+            $s=$this->db->prepare('UPDATE ingredients SET stock_qty=stock_qty-? WHERE id=?');$s->execute([$qty,$ingredientId]);if(!$s->rowCount())throw new DomainException('Nguyên liệu không tồn tại.');
+            $this->db->prepare("INSERT INTO inventory_movements(ingredient_id,change_qty,movement_type,note,created_by) VALUES(?,?,'waste',?,?)")->execute([$ingredientId,-$qty,mb_substr($note,0,300),$userId]);
+            $this->db->commit();
+        }catch(Throwable $e){$this->db->rollBack();throw $e;}
+    }
+    /**
+     * Stock in/out report (Nhập – Xuất – Tồn) for [from, to]: opening, received, used by sales (net of cancels),
+     * written off, count variance, closing; quantities and value at the current unit cost.
+     */
+    public function stockReport(string $from,string $to):array {
+        $s=$this->db->prepare("SELECT i.id,i.name,i.unit,i.category,i.unit_cost,i.min_qty,i.stock_qty,
+            COALESCE(SUM(CASE WHEN m.created_at>=? THEN m.change_qty END),0) since_from,
+            COALESCE(SUM(CASE WHEN m.created_at>? THEN m.change_qty END),0) since_to,
+            COALESCE(SUM(CASE WHEN m.created_at>=? AND m.created_at<=? AND m.movement_type='restock' THEN m.change_qty END),0) received,
+            COALESCE(-SUM(CASE WHEN m.created_at>=? AND m.created_at<=? AND m.movement_type IN ('sale','cancel') THEN m.change_qty END),0) used,
+            COALESCE(-SUM(CASE WHEN m.created_at>=? AND m.created_at<=? AND m.movement_type='waste' THEN m.change_qty END),0) wasted,
+            COALESCE(SUM(CASE WHEN m.created_at>=? AND m.created_at<=? AND m.movement_type='adjust' THEN m.change_qty END),0) variance
+            FROM ingredients i LEFT JOIN inventory_movements m ON m.ingredient_id=i.id AND m.created_at>=?
+            GROUP BY i.id ORDER BY i.category,i.name");
+        $a="$from 00:00:00";$b="$to 23:59:59";
+        $s->execute([$a,$b,$a,$b,$a,$b,$a,$b,$a,$b,$a]);
+        $days=max(1,(strtotime($to)-strtotime($from))/86400+1);
+        return array_map(function(array $r)use($days):array{
+            $r['opening']=round((float)$r['stock_qty']-(float)$r['since_from'],3);
+            $r['closing']=round((float)$r['stock_qty']-(float)$r['since_to'],3);
+            $r['daily_use']=round((float)$r['used']/$days,3);
+            $r['value']=round(max(0,$r['closing'])*(float)$r['unit_cost']);
+            $r['used_value']=round((float)$r['used']*(float)$r['unit_cost']);
+            $r['wasted_value']=round((float)$r['wasted']*(float)$r['unit_cost']);
+            unset($r['since_from'],$r['since_to']);return $r;
+        },$s->fetchAll());
+    }
+    public function adjustStock(int $ingredientId,float $counted,int $userId,string $note):void {
+        if($counted<0||$counted>100000000)throw new DomainException('Số lượng kiểm kê không hợp lệ.');
+        $this->db->beginTransaction();
+        try{
+            $s=$this->db->prepare('SELECT stock_qty FROM ingredients WHERE id=? FOR UPDATE');$s->execute([$ingredientId]);$cur=$s->fetchColumn();
+            if($cur===false)throw new DomainException('Nguyên liệu không tồn tại.');
+            $diff=$counted-(float)$cur;
+            if(abs($diff)>0.0000001){
+                $this->db->prepare('UPDATE ingredients SET stock_qty=? WHERE id=?')->execute([$counted,$ingredientId]);
+                $this->db->prepare("INSERT INTO inventory_movements(ingredient_id,change_qty,movement_type,note,created_by) VALUES(?,?,'adjust',?,?)")->execute([$ingredientId,$diff,mb_substr($note!==''?$note:'Kiểm kê',0,300),$userId]);
+            }
+            $this->db->commit();
+        }catch(Throwable $e){$this->db->rollBack();throw $e;}
+    }
+    public const SETTING_KEYS=['store_name','store_address','store_phone','wifi_password','receipt_footer','bank_name','bank_bin','bank_account','bank_holder',
+        'bank2_name','bank2_bin','bank2_account','bank2_holder','opening_cash','reserve_fund','late_step_minutes','late_step_amount','pay_rate_day','pay_rate_eve','pay_rate_night','allowance_day','allowance_min_hours','full_base','full_days','full_allowance_days','ot_multiplier'];
+    public function settings():array {
+        $out=array_fill_keys(self::SETTING_KEYS,'');
+        try{foreach($this->db->query('SELECT setting_key,setting_value FROM settings') as $r)if(array_key_exists($r['setting_key'],$out))$out[$r['setting_key']]=$r['setting_value'];}
+        catch(PDOException){/* settings table not migrated yet */}
+        return $out;
+    }
+    public function saveSettings(array $values):void {
+        $s=$this->db->prepare('INSERT INTO settings(setting_key,setting_value) VALUES(?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)');
+        foreach(self::SETTING_KEYS as $k){if(!array_key_exists($k,$values))continue;$v=trim((string)$values[$k]);if(mb_strlen($v)>1000)throw new DomainException("Giá trị $k quá dài.");
+            if(in_array($k,['opening_cash','reserve_fund','late_step_minutes','late_step_amount','pay_rate_day','pay_rate_eve','pay_rate_night','allowance_day','allowance_min_hours','full_base','full_days','full_allowance_days','ot_multiplier'],true)&&($v===''||!ctype_digit($v)))throw new DomainException('Tiền két, quỹ dự phòng, mức phạt và mức lương phải là số.');
+            if(in_array($k,['late_step_minutes','full_days','full_allowance_days','ot_multiplier'],true)&&(int)$v<1)throw new DomainException('Số phút mỗi mức phạt phải ≥ 1.');
+            if(in_array($k,['bank_bin','bank2_bin'],true)&&$v!==''&&!preg_match('/^\d{6}$/',$v))throw new DomainException('Mã BIN ngân hàng gồm 6 chữ số.');
+            if(in_array($k,['bank_account','bank2_account'],true)&&$v!==''&&!preg_match('/^[0-9A-Za-z]{4,30}$/',$v))throw new DomainException('Số tài khoản không hợp lệ.');
+            $s->execute([$k,$v]);}
+    }
+    public function changePassword(int $userId,string $old,string $new):void {
+        if(strlen($new)<10)throw new DomainException('Mật khẩu mới phải có ít nhất 10 ký tự.');
+        $s=$this->db->prepare('SELECT password_hash FROM users WHERE id=?');$s->execute([$userId]);$hash=$s->fetchColumn();
+        if(!$hash||!password_verify($old,$hash))throw new DomainException('Mật khẩu hiện tại không đúng.');
+        $this->db->prepare('UPDATE users SET password_hash=? WHERE id=?')->execute([password_hash($new,PASSWORD_DEFAULT),$userId]);
+    }
+    public function reportDetail(string $from,string $to):array {
+        $q=function(string $sql)use($from,$to):array{$s=$this->db->prepare($sql);$s->execute([$from,$to]);return $s->fetchAll();};
+        return [
+            'items'=>$this->report($from,$to),
+            'top_items'=>$q("SELECT oi.item_name,SUM(oi.quantity) qty,SUM(oi.line_total) revenue FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE o.status='paid' AND DATE(o.created_at) BETWEEN ? AND ? GROUP BY oi.item_name ORDER BY qty DESC LIMIT 10"),
+            'payments'=>$q("SELECT payment_method,COUNT(*) orders,SUM(total) revenue FROM orders WHERE status='paid' AND DATE(created_at) BETWEEN ? AND ? GROUP BY payment_method"),
+            'hours'=>$q("SELECT HOUR(created_at) hour,COUNT(*) orders,SUM(total) revenue FROM orders WHERE status='paid' AND DATE(created_at) BETWEEN ? AND ? GROUP BY HOUR(created_at) ORDER BY hour"),
+            'cancelled'=>$q("SELECT COUNT(*) orders,COALESCE(SUM(total),0) value FROM orders WHERE status='cancelled' AND DATE(created_at) BETWEEN ? AND ?")[0],
+        ];
+    }
     public function report(string $from,string $to):array {
         $s=$this->db->prepare("SELECT DATE(created_at) day,COUNT(*) orders,SUM(total) revenue,SUM(estimated_cost) cost, SUM(total-estimated_cost) gross_profit FROM orders WHERE status='paid' AND DATE(created_at) BETWEEN ? AND ? GROUP BY DATE(created_at) ORDER BY day DESC");$s->execute([$from,$to]);return $s->fetchAll();
-    }
-    public function assistant(string $message):string {
-        $msg=strtolower(trim($message));if($msg==='')return 'Hãy nhập câu hỏi về doanh thu, tồn kho hoặc món đang bán.';
-        if(preg_match('/(doanh thu|bán được|bán hôm nay)/u',$msg)){$a=$this->dashboard();return 'Hôm nay có '.$a['orders'].' hóa đơn đã thanh toán; doanh thu '.money($a['revenue']).'. Đây là doanh thu, chưa trừ các khoản chi phí vận hành.';}
-        if(preg_match('/(tồn kho|nguyên liệu|sắp hết|hết hàng)/u',$msg)){$s=$this->db->query('SELECT name,stock_qty,unit FROM ingredients WHERE stock_qty<=min_qty ORDER BY stock_qty LIMIT 8');$items=$s->fetchAll();return $items?'Nguyên liệu cần bổ sung: '.implode('; ',array_map(fn($x)=>$x['name'].' ('.(float)$x['stock_qty'].' '.$x['unit'].')',$items)).'.':'Hiện không có nguyên liệu nào dưới ngưỡng cảnh báo.';}
-        if(preg_match('/(món|menu|thực đơn|giá)/u',$msg)){$s=$this->db->query('SELECT name,price FROM menu_items WHERE is_active=1 ORDER BY name LIMIT 10');$a=$s->fetchAll();return $a?'Món đang bán: '.implode('; ',array_map(fn($x)=>$x['name'].' '.money($x['price']),$a)).'.':'Chưa có món đang bán.';}
-        if(preg_match('/(lãi|lợi nhuận)/u',$msg)){$s=$this->db->query("SELECT COALESCE(SUM(total-estimated_cost),0) p FROM orders WHERE status='paid' AND DATE(created_at)=CURDATE()");return 'Lãi gộp ước tính hôm nay: '.money($s->fetchColumn()).'. Chưa gồm thuê mặt bằng, lương, điện nước và chi phí khác.';}
-        return 'CafeFlow AI Demo hỗ trợ các câu hỏi: “Doanh thu hôm nay?”, “Nguyên liệu sắp hết?”, “Menu đang bán?”, “Lãi gộp hôm nay?”. Dữ liệu lấy trực tiếp từ cơ sở dữ liệu; không gọi API mất phí.';
     }
 }

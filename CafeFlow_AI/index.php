@@ -60,7 +60,7 @@ try {
  case 'assistant':render('assistant');break;
  case 'assistant_reply':
     if($_SERVER['REQUEST_METHOD']!=='POST')throw new DomainException('POST required');
-    header('Content-Type: application/json; charset=utf-8');echo json_encode(['reply'=>$svc->assistant(field('message'))],JSON_UNESCAPED_UNICODE);exit;
+    header('Content-Type: application/json; charset=utf-8');$role=Auth::user()['role']??'';echo json_encode(['reply'=>(new InsightService($db,$role==='admin',$role!=='cashier'))->assistant(field('message'))],JSON_UNESCAPED_UNICODE);exit;
  case 'team':Auth::requireRole(['admin']);render('team',['users'=>$svc->all('users')]);break;
  case 'team_create':
     Auth::requireRole(['admin']);if($_SERVER['REQUEST_METHOD']!=='POST')throw new DomainException('POST required');

@@ -3,6 +3,10 @@ declare(strict_types=1);
 require_once __DIR__.'/Database.php';
 require_once __DIR__.'/Auth.php';
 require_once __DIR__.'/CafeService.php';
+require_once __DIR__.'/StaffService.php';
+require_once __DIR__.'/DailyService.php';
+require_once __DIR__.'/InsightService.php';
+require_once __DIR__.'/Xlsx.php';
 if (session_status() !== PHP_SESSION_ACTIVE) {
     session_set_cookie_params(['httponly'=>true,'samesite'=>'Lax','secure'=>!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS']!=='off']);
     session_start();

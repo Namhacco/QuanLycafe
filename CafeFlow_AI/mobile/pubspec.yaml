@@ -1,0 +1,40 @@
+name: cafeflow
+description: "CafeFlow - app ban hang cho quan ca phe (dung chung api.php voi ban web)."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  http: ^1.7.0
+  intl: ^0.20.3
+  shared_preferences: ^2.5.6
+  cupertino_ui: ^1.1.8
+  qr_flutter: ^4.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  flutter_launcher_icons: 0.14.4
+
+flutter:
+  uses-material-design: true
+
+# App icon (coffee "C"): run `dart run flutter_launcher_icons` after changing assets/icons.
+flutter_launcher_icons:
+  android: "ic_launcher"
+  ios: true
+  remove_alpha_ios: true
+  image_path: "assets/icons/app_icon.png"
+  adaptive_icon_background: "assets/icons/icon_background.png"
+  adaptive_icon_foreground: "assets/icons/icon_foreground.png"
+  web:
+    generate: true
+    image_path: "assets/icons/app_icon.png"
+    background_color: "#5A2E1F"
+    theme_color: "#5A2E1F"

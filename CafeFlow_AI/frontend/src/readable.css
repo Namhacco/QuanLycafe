@@ -1,0 +1,103 @@
+/* Readability layer, loaded last: one font (Be Vietnam Pro, made for Vietnamese), nothing under 12px,
+   darker body text, bigger click targets. Change sizes here rather than in the older stylesheets. */
+:root{--ink:#2f2118;--ink-2:#5b4a3e;--ink-3:#8a786a;--line:#eadfd2;--accent:#6b3a1f;--accent-soft:#f5eadc}
+html,body,#root{font-family:'Be Vietnam Pro',system-ui,'Segoe UI',sans-serif;font-size:15px;color:var(--ink);-webkit-font-smoothing:antialiased}
+.brand-name,.brand,.splash,.login-big,.welcome-title{font-family:'Be Vietnam Pro',sans-serif!important;font-style:normal}
+.brand-name em,.login-big i{font-style:normal}
+
+/* Page header: plain Vietnamese title, short description, actions on the right */
+.page-title{margin-bottom:22px;align-items:flex-end}
+.page-title .eyebrow{display:none}
+.page-title h1{font-size:clamp(24px,2.2vw,30px);line-height:1.25;letter-spacing:-.02em;margin-bottom:6px;color:var(--ink)}
+.page-title h1 em{color:#a8662d;font-style:normal}
+.page-title p{font-size:14.5px;line-height:1.55;color:var(--ink-2);max-width:780px}
+.page-title input[type=month],.page-title input[type=date]{width:auto;min-height:42px}
+
+/* Sidebar: grouped, larger items */
+.sidebar{width:250px}
+.sidebar-brand{padding:22px 18px 18px}
+.brand-name{font-size:20px}
+.brand-name small{font-size:10px;letter-spacing:.14em}
+.sidebar-nav{gap:0;padding:0 12px 8px}
+.nav-group{margin-bottom:10px}
+.nav-group-title{font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#a8927f;padding:10px 12px 6px}
+.nav-item{font-size:14.5px;min-height:42px;padding:9px 12px;color:#e2d3c4}
+.nav-item.active{font-weight:700}
+.profile-copy strong{font-size:14px}
+.profile-copy small{font-size:12px}
+.topbar{height:62px}
+.breadcrumbs{font-size:13.5px;letter-spacing:0;color:var(--ink-3)}
+.breadcrumbs span{padding:0 8px}
+.breadcrumbs strong{font-size:15px;color:var(--ink)}
+
+/* Panels, stats */
+.panel{padding:20px 22px}
+.panel-head{margin-bottom:16px}
+.panel-head h3{font-size:18px!important;color:var(--ink)}
+.panel-head p{font-size:13.5px;color:var(--ink-3);line-height:1.5}
+.stat-card{padding:18px 20px}
+.stat-head{font-size:13.5px;color:var(--ink-2)}
+.stat-value{font-size:clamp(22px,2vw,28px);margin-top:12px;color:var(--ink)}
+.stat-hint{font-size:12.5px;color:var(--ink-3)}
+
+/* Tables: the main working surface */
+table{font-size:14px}
+th{font-size:12px;letter-spacing:.04em;color:#7c6758;padding:11px 12px;position:sticky;top:0;background:#f8f3ec;z-index:1}
+td{padding:11px 12px;color:var(--ink-2)}
+.cell-strong{color:var(--ink)}
+.table-scroll{max-height:70vh}
+.group-row td{font-size:12.5px;padding:8px 12px}
+.row-sub{font-size:13px;color:var(--ink-3)}
+.tiny{font-size:12px}
+
+/* Buttons, chips, forms */
+.btn{font-size:14px;min-height:42px;padding:9px 16px;border-radius:10px}
+.table-actions .btn{min-height:34px;padding:6px 12px;font-size:13px}
+.status{font-size:12px;padding:4px 10px}
+.form-field>span,.field-row.stack>label{font-size:13px}
+input,select,textarea{font-size:15px}
+.search-box input{font-size:14px}
+.seg button{font-size:13.5px}
+.ios-section-head h4{font-size:12.5px}
+.ios-section-foot{font-size:13px;line-height:1.5}
+.category-tabs button{font-size:13.5px;padding:9px 16px}
+.alert-body p,.shift-chip,.table-chip small,.photo-row figure{font-size:13px}
+.bell .badge{font-size:11px}
+
+/* POS and menu cards */
+.product-details>span{font-size:12px}
+.product-details h4{font-size:15px}
+.product-price{font-size:16px}
+.cart-info strong{font-size:14px}
+.cart-info small,.cart-line>strong{font-size:13px}
+.qty-controls button{width:30px;height:30px}
+.qty-controls span{font-size:14px}
+.cart-total span{font-size:14px}
+.pos-info-strip,.pos-info-strip strong{font-size:13px}
+.pos-info-strip span{font-size:12px}
+.chat-bubble{font-size:14.5px}
+.chat-suggestions button{font-size:13px;padding:8px 12px}
+.settings-list>div{font-size:14px}
+.line-item small{font-size:13px}
+
+/* Dashboard quick actions (replaces the old banner) */
+.quick-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:22px}
+.quick-action{display:flex;align-items:center;gap:12px;padding:16px 18px;border-radius:14px;background:#fffdf9;border:1px solid var(--line);color:var(--accent);transition:transform .15s,box-shadow .15s}
+.quick-action:hover{transform:translateY(-2px);box-shadow:0 8px 20px #5a36201a}
+.quick-action strong{display:block;font-size:15.5px;color:var(--ink)}
+.quick-action small{display:block;font-size:12.5px;color:var(--ink-3);margin-top:2px}
+.quick-action.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.quick-action.primary strong{color:#fff}
+.quick-action.primary small{color:#ead7c4}
+.dashboard-section-heading .eyebrow{display:none}
+
+@media(max-width:1180px){.quick-actions{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){
+  html,body,#root{font-size:15px}
+  .page-title h1{font-size:23px}
+  .stat-value{font-size:20px}
+  table{font-size:13.5px}
+  .quick-actions{gap:8px}
+  .quick-action{padding:12px}
+  .quick-action small{display:none}
+}
