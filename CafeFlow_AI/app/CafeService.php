@@ -2,6 +2,21 @@
 declare(strict_types=1);
 final class CafeService {
     public function __construct(private PDO $db){}
+    // Share the fraction of each stock pool consumed per serving, without costs or recipe weights.
+    public function servingLimits(): array {
+        $rows = $this->db->query('SELECT r.menu_item_id, r.ingredient_id, r.quantity, i.stock_qty
+            FROM recipes r JOIN ingredients i ON i.id=r.ingredient_id
+            JOIN menu_items m ON m.id=r.menu_item_id WHERE m.is_active=1');
+        $limits = [];
+        foreach ($rows as $row) {
+            $stock = (float)$row['stock_qty'];
+            $limits[$row['menu_item_id']][] = [
+                (int)$row['ingredient_id'], $stock > 0 ? (float)$row['quantity'] / $stock : 2
+            ];
+        }
+        return $limits;
+    }
+
     public function all(string $table):array {
         if(!in_array($table,['categories','menu_items','ingredients','users'],true))throw new InvalidArgumentException('Unknown table');
         if($table==='menu_items') return $this->db->query('SELECT m.*,c.name AS category_name FROM menu_items m LEFT JOIN categories c ON c.id=m.category_id ORDER BY m.is_active DESC,m.name')->fetchAll();

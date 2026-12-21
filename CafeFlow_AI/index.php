@@ -18,7 +18,7 @@ try {
  if($_SERVER['REQUEST_METHOD']==='POST')verify_csrf();
  switch($route){
  case 'dashboard':render('dashboard',['stats'=>$svc->dashboard()]);break;
- case 'pos':render('pos',['items'=>array_values(array_filter($svc->all('menu_items'),fn($x)=>(int)$x['is_active']===1))]);break;
+ case 'pos':render('pos',['limits'=>$svc->servingLimits(),'items'=>array_values(array_filter($svc->all('menu_items'),fn($x)=>(int)$x['is_active']===1))]);break;
  case 'checkout':
     if($_SERVER['REQUEST_METHOD']!=='POST')throw new DomainException('Chỉ hỗ trợ POST.');
     $cart=json_decode((string)($_POST['cart']??''),true,512,JSON_THROW_ON_ERROR);

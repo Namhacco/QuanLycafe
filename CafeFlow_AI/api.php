@@ -39,7 +39,7 @@ try {
             $stats['gross_profit_today']=$db->query("SELECT COALESCE(SUM(total-estimated_cost),0) FROM orders WHERE status='paid' AND DATE(created_at)=CURDATE()")->fetchColumn();
             $stats['top_items']=$db->query("SELECT oi.item_name, SUM(oi.quantity) qty FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE o.status='paid' GROUP BY oi.item_name ORDER BY qty DESC LIMIT 5")->fetchAll();
             respond(['stats'=>$stats]);
-        case 'menu':respond(['items'=>$svc->all('menu_items'),'categories'=>$svc->all('categories')]);
+        case 'menu':respond(['limits'=>$svc->servingLimits(),'items'=>$svc->all('menu_items'),'categories'=>$svc->all('categories')]);
         case 'menu_save':
             guard('POST');roles(['admin','manager']);$b=body();
             $svc->upsertMenu(['id'=>(int)($b['id']??0),'name'=>reqstr($b,'name'),'category_id'=>(int)($b['category_id']??0),'price'=>numeric($b,'price'),'is_active'=>!empty($b['is_active'])?1:0]);respond(['ok'=>true]);
