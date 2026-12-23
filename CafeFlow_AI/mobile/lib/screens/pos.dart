@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 
 import '../api.dart';
@@ -242,7 +244,11 @@ class _CheckoutState extends State<_Checkout> {
 
   Future<void> pay() async {
     setState(() => busy = true);
+    // Checkout key (PAY-05): the server answers a repeated key with the first invoice instead of charging twice.
+    final rnd = Random.secure();
+    final requestId = List.generate(16, (_) => rnd.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
     final r = await run(context, () => Api.I.post('checkout', {
+          'request_id': requestId,
           'cart': [for (final e in pos.cart.entries) {'id': e.key, 'qty': e.value}],
           'payment_method': method,
           'bank': bank,

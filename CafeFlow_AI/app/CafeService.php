@@ -1,5 +1,7 @@
 <?php
 declare(strict_types=1);
+/** A request that clashes with data already saved (same checkout key, reused bank code): HTTP 409. */
+final class ConflictException extends RuntimeException {}
 final class CafeService {
     public function __construct(private PDO $db){}
     // Share the fraction of each stock pool consumed per serving, without costs or recipe weights.
@@ -27,13 +29,13 @@ final class CafeService {
     /** @param ?int $userId when set (cashier), sales figures only count that user's own orders. */
     public function dashboard(?int $userId=null):array {
         $own=$userId?" AND created_by=".(int)$userId:"";$ownO=$userId?" WHERE o.created_by=".(int)$userId:"";
-        $a=$this->db->query("SELECT COUNT(*) orders,COALESCE(SUM(total),0) revenue FROM orders WHERE status='paid' AND DATE(created_at)=CURDATE()$own")->fetch();
+        $a=$this->db->query("SELECT COUNT(*) orders,COALESCE(SUM(total),0) revenue FROM orders WHERE status='paid' AND payment_method<>'sandbox' AND DATE(created_at)=CURDATE()$own")->fetch();
         $a['low_stock']=$this->db->query('SELECT COUNT(*) FROM ingredients WHERE stock_qty<=min_qty')->fetchColumn();
         $a['menu_count']=$this->db->query('SELECT COUNT(*) FROM menu_items WHERE is_active=1')->fetchColumn();
         $a['recent']=$this->db->query("SELECT o.id,o.order_code,o.total,o.status,o.payment_method,o.created_at,o.order_type,o.table_label,u.full_name FROM orders o LEFT JOIN users u ON u.id=o.created_by$ownO ORDER BY o.id DESC LIMIT 8")->fetchAll();
-        $a['revenue_yesterday']=$this->db->query("SELECT COALESCE(SUM(total),0) FROM orders WHERE status='paid' AND DATE(created_at)=CURDATE()-INTERVAL 1 DAY$own")->fetchColumn();
-        $a['hourly']=$this->db->query("SELECT HOUR(created_at) hour,COUNT(*) orders,SUM(total) revenue FROM orders WHERE status='paid' AND DATE(created_at)=CURDATE()$own GROUP BY HOUR(created_at) ORDER BY hour")->fetchAll();
-        $a['week']=$this->db->query("SELECT DATE(created_at) day,SUM(total) revenue,COUNT(*) orders FROM orders WHERE status='paid' AND DATE(created_at)>=CURDATE()-INTERVAL 6 DAY$own GROUP BY DATE(created_at) ORDER BY day")->fetchAll();
+        $a['revenue_yesterday']=$this->db->query("SELECT COALESCE(SUM(total),0) FROM orders WHERE status='paid' AND payment_method<>'sandbox' AND DATE(created_at)=CURDATE()-INTERVAL 1 DAY$own")->fetchColumn();
+        $a['hourly']=$this->db->query("SELECT HOUR(created_at) hour,COUNT(*) orders,SUM(total) revenue FROM orders WHERE status='paid' AND payment_method<>'sandbox' AND DATE(created_at)=CURDATE()$own GROUP BY HOUR(created_at) ORDER BY hour")->fetchAll();
+        $a['week']=$this->db->query("SELECT DATE(created_at) day,SUM(total) revenue,COUNT(*) orders FROM orders WHERE status='paid' AND payment_method<>'sandbox' AND DATE(created_at)>=CURDATE()-INTERVAL 6 DAY$own GROUP BY DATE(created_at) ORDER BY day")->fetchAll();
         $a['low_items']=$this->db->query('SELECT id,name,unit,stock_qty,min_qty FROM ingredients WHERE stock_qty<=min_qty ORDER BY stock_qty/NULLIF(min_qty,0) LIMIT 5')->fetchAll();
         return $a;
     }
@@ -75,6 +77,14 @@ final class CafeService {
         $s=$this->db->prepare('DELETE FROM recipes WHERE menu_item_id=? AND ingredient_id=?');$s->execute([$menuId,$ingredientId]);
     }
     /** @param array{discount?:float,order_type?:string,table_label?:string,cash_received?:?float} $opts */
+    /**
+     * Checkout. Extra opts for the POS (PAY-05):
+     *  request_id         idempotency key (16–64 of A-Z a-z 0-9 _ -), unique per cashier: a retry with the same
+     *                     cart returns the first invoice; the same key with a different cart is a conflict.
+     *  transfer_reference bank transaction code (verified transfer); one code settles only one invoice.
+     *  transfer_amount    amount on the bank statement, as a decimal string; must equal the invoice total.
+     * Sandbox (Demo) invoices are recorded but never touch stock, revenue or reports.
+     */
     public function createOrder(array $cart,string $method,int $userId,string $note='',array $opts=[]):int {
         if(!in_array($method,['cash','transfer','sandbox'],true))throw new DomainException('Phương thức thanh toán không hợp lệ.');
         $discount=(float)($opts['discount']??0);if($discount<0||!is_finite($discount))throw new DomainException('Giảm giá không hợp lệ.');
@@ -85,11 +95,20 @@ final class CafeService {
         $type=(string)($opts['order_type']??'take_away');if(!in_array($type,['dine_in','take_away'],true))throw new DomainException('Hình thức phục vụ không hợp lệ.');
         $table=mb_substr(trim((string)($opts['table_label']??'')),0,30);
         $cashReceived=isset($opts['cash_received'])&&$opts['cash_received']!==null&&$opts['cash_received']!==''?(float)$opts['cash_received']:null;
+        $note=mb_substr($note,0,500);
+        $requestId=isset($opts['request_id'])?self::requestId($opts['request_id']):null;
+        [$reference,$paidAmount]=$method==='transfer'&&array_key_exists('transfer_reference',$opts)
+            ?[self::transferReference($opts['transfer_reference']),self::decimalString($opts['transfer_amount']??null)]:[null,null];
         $counts=[];
         foreach($cart as $line){$id=filter_var($line['id']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);$qty=filter_var($line['qty']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>200]]);
             if(!$id||!$qty)throw new DomainException('Món hoặc số lượng không hợp lệ.');$counts[(int)$id]=($counts[(int)$id]??0)+(int)$qty;}
         if(!$counts||count($counts)>50)throw new DomainException('Chọn ít nhất một món, tối đa 50 loại.');
         foreach($counts as $quantity)if($quantity>200)throw new DomainException('Số lượng mỗi món tối đa 200.');
+        ksort($counts,SORT_NUMERIC);
+        // Same order = same items (any line order or split), payment, discount, table, note and bank reference.
+        $hash=hash('sha256',json_encode([$method,$counts,$percent,$discount,$reason,$bank,$type,$table,$cashReceived,$note,$reference,$paidAmount],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE|JSON_PRESERVE_ZERO_FRACTION));
+        if($requestId!==null&&($done=$this->replay($userId,$requestId,$hash))!==null)return $done;
+        $sandbox=$method==='sandbox';
         $this->db->beginTransaction();
         try{
             $menu=[];
@@ -100,9 +119,9 @@ final class CafeService {
             foreach($counts as $id=>$qty){$s->execute([$id]);$rows=$s->fetchAll();if(!$rows)throw new DomainException('Món '.$menu[$id]['name'].' chưa có công thức; chưa thể bán.');
                 $recipes[$id]=$rows;foreach($rows as $r){$i=(int)$r['ingredient_id'];$need[$i]=($need[$i]??0)+(float)$r['quantity']*$qty;}}
             ksort($need,SORT_NUMERIC);
-            $lock=$this->db->prepare('SELECT id,name,stock_qty,unit_cost FROM ingredients WHERE id=? FOR UPDATE');$stock=[];
+            $lock=$this->db->prepare('SELECT id,name,stock_qty,unit_cost FROM ingredients WHERE id=?'.($sandbox?'':' FOR UPDATE'));$stock=[];
             foreach($need as $id=>$required){$lock->execute([$id]);$i=$lock->fetch();if(!$i)throw new DomainException('Nguyên liệu không tồn tại: '.$id);
-                if((float)$i['stock_qty']+0.000001<$required)throw new DomainException('Không đủ '.$i['name'].': cần '.$required.', hiện có '.$i['stock_qty']);$stock[$id]=$i;}
+                if(!$sandbox&&(float)$i['stock_qty']+0.000001<$required)throw new DomainException('Không đủ '.$i['name'].': cần '.$required.', hiện có '.$i['stock_qty']);$stock[$id]=$i;}
             $subtotal=0;$cost=0;foreach($counts as $id=>$qty)$subtotal+=(float)$menu[$id]['price']*$qty;
             foreach($need as $id=>$required)$cost+=$required*(float)$stock[$id]['unit_cost'];
             if($percent>0)$discount=round($subtotal*$percent/100);
@@ -111,17 +130,54 @@ final class CafeService {
             $total=$subtotal-$discount;
             if($method==='cash'&&$cashReceived!==null&&$cashReceived+0.001<$total)throw new DomainException('Tiền khách đưa chưa đủ.');
             if($method!=='cash')$cashReceived=null;
+            if($reference!==null){
+                if(self::cents($paidAmount)!==(int)round($total*100))throw new DomainException('Số tiền chuyển khoản ('.$paidAmount.') không khớp tổng hóa đơn ('.number_format($total,0,',','.').').');
+                $dup=$this->db->prepare('SELECT order_code FROM orders WHERE transfer_reference=?');$dup->execute([$reference]);
+                if($code=$dup->fetchColumn())throw new ConflictException('Mã giao dịch '.$reference.' đã dùng cho hóa đơn '.$code.'.');
+            }
             $code='CF'.date('ymdHis').strtoupper(bin2hex(random_bytes(3)));
-            $s=$this->db->prepare("INSERT INTO orders(order_code,subtotal,discount,discount_percent,discount_reason,total,estimated_cost,payment_method,bank,status,order_type,table_label,cash_received,note,created_by) VALUES(?,?,?,?,?,?,?,?,?,'paid',?,?,?,?,?)");
-            $s->execute([$code,$subtotal,$discount,$percent,$discount>0?$reason:null,$total,$cost,$method,$bank,$type,$table!==''?$table:null,$cashReceived,mb_substr($note,0,500),$userId]);$orderId=(int)$this->db->lastInsertId();
+            $s=$this->db->prepare("INSERT INTO orders(order_code,subtotal,discount,discount_percent,discount_reason,total,estimated_cost,payment_method,bank,status,order_type,table_label,cash_received,note,created_by,request_id,request_hash,transfer_reference,transfer_reconciled) VALUES(?,?,?,?,?,?,?,?,?,'paid',?,?,?,?,?,?,?,?,?)");
+            $s->execute([$code,$subtotal,$discount,$percent,$discount>0?$reason:null,$total,$sandbox?0:$cost,$method,$bank,$type,$table!==''?$table:null,$cashReceived,$note,$userId,$requestId,$requestId!==null?$hash:null,$reference,$reference!==null?1:0]);$orderId=(int)$this->db->lastInsertId();
             $line=$this->db->prepare('INSERT INTO order_items(order_id,menu_item_id,item_name,quantity,unit_price,line_total) VALUES(?,?,?,?,?,?)');
             foreach($counts as $id=>$qty){$m=$menu[$id];$line->execute([$orderId,$id,$m['name'],$qty,$m['price'],(float)$m['price']*$qty]);}
-            $sub=$this->db->prepare('UPDATE ingredients SET stock_qty=stock_qty-? WHERE id=?');
-            $move=$this->db->prepare("INSERT INTO inventory_movements(ingredient_id,change_qty,movement_type,order_id,note,created_by) VALUES(? ,? ,'sale',?,'Xuất theo hóa đơn',?)");
-            foreach($need as $id=>$required){$sub->execute([$required,$id]);$move->execute([$id,-$required,$orderId,$userId]);}
+            if(!$sandbox){ // Demo invoices never move real stock.
+                $sub=$this->db->prepare('UPDATE ingredients SET stock_qty=stock_qty-? WHERE id=?');
+                $move=$this->db->prepare("INSERT INTO inventory_movements(ingredient_id,change_qty,movement_type,order_id,note,created_by) VALUES(? ,? ,'sale',?,'Xuất theo hóa đơn',?)");
+                foreach($need as $id=>$required){$sub->execute([$required,$id]);$move->execute([$id,-$required,$orderId,$userId]);}
+            }
             $this->db->commit();return $orderId;
+        }catch(PDOException $e){
+            $this->db->rollBack();
+            // Lost a race with a simultaneous request: the same key (return its invoice) or the same bank code.
+            if($e->getCode()==='23000'&&$requestId!==null&&str_contains($e->getMessage(),'uq_orders_request')&&($done=$this->replay($userId,$requestId,$hash))!==null)return $done;
+            if($e->getCode()==='23000'&&str_contains($e->getMessage(),'uq_orders_transfer_ref'))throw new ConflictException('Mã giao dịch '.$reference.' đã dùng cho hóa đơn khác.');
+            throw $e;
         }catch(Throwable $e){$this->db->rollBack();throw $e;}
     }
+    /** Invoice id already created with this key, or null; a different cart under the same key is a conflict. */
+    private function replay(int $userId,string $requestId,string $hash):?int {
+        $s=$this->db->prepare('SELECT id,request_hash FROM orders WHERE created_by=? AND request_id=?');$s->execute([$userId,$requestId]);$o=$s->fetch();
+        if(!$o)return null;
+        if(!hash_equals((string)$o['request_hash'],$hash))throw new ConflictException('Mã thanh toán này đã dùng cho một đơn khác. Tải lại POS rồi thử lại.');
+        return (int)$o['id'];
+    }
+    public static function requestId(mixed $v):string {
+        if(!is_string($v)||!preg_match('/^[A-Za-z0-9_-]{16,64}$/',$v))throw new DomainException('Mã yêu cầu thanh toán (request_id) phải gồm 16–64 ký tự chữ, số, - hoặc _.');
+        return $v;
+    }
+    /** Bank codes are compared without surrounding spaces and case: " qa-ref-1 " = "QA-REF-1". */
+    public static function transferReference(mixed $v):string {
+        $ref=is_string($v)?strtoupper(trim($v)):'';
+        if(!preg_match('/^[A-Z0-9][A-Z0-9._\/-]{3,63}$/',$ref))throw new DomainException('Nhập mã giao dịch ngân hàng (4–64 ký tự chữ, số, . _ / -).');
+        return $ref;
+    }
+    /** "58000", "58000.5", "58000.00" → "58000.00"; numbers, exponents and negatives are refused. */
+    public static function decimalString(mixed $v):string {
+        if(!is_string($v)||!preg_match('/^\d{1,12}(\.\d{1,2})?$/',trim($v)))throw new DomainException('Số tiền chuyển khoản phải là chuỗi số thập phân, VD "58000" hoặc "58000.00".');
+        [$whole,$frac]=array_pad(explode('.',trim($v)),2,'');
+        return (ltrim($whole,'0')?:'0').'.'.str_pad($frac,2,'0');
+    }
+    private static function cents(string $decimal):int {[$whole,$frac]=explode('.',$decimal);return (int)$whole*100+(int)$frac;}
     public function order(int $id):array {
         $s=$this->db->prepare('SELECT o.*,u.full_name FROM orders o LEFT JOIN users u ON u.id=o.created_by WHERE o.id=?');$s->execute([$id]);$o=$s->fetch();if(!$o)throw new DomainException('Không tìm thấy hóa đơn.');
         $s=$this->db->prepare('SELECT * FROM order_items WHERE order_id=?');$s->execute([$id]);$o['items']=$s->fetchAll();return $o;
@@ -232,13 +288,13 @@ final class CafeService {
         $q=function(string $sql)use($from,$to):array{$s=$this->db->prepare($sql);$s->execute([$from,$to]);return $s->fetchAll();};
         return [
             'items'=>$this->report($from,$to),
-            'top_items'=>$q("SELECT oi.item_name,SUM(oi.quantity) qty,SUM(oi.line_total) revenue FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE o.status='paid' AND DATE(o.created_at) BETWEEN ? AND ? GROUP BY oi.item_name ORDER BY qty DESC LIMIT 10"),
-            'payments'=>$q("SELECT payment_method,COUNT(*) orders,SUM(total) revenue FROM orders WHERE status='paid' AND DATE(created_at) BETWEEN ? AND ? GROUP BY payment_method"),
-            'hours'=>$q("SELECT HOUR(created_at) hour,COUNT(*) orders,SUM(total) revenue FROM orders WHERE status='paid' AND DATE(created_at) BETWEEN ? AND ? GROUP BY HOUR(created_at) ORDER BY hour"),
+            'top_items'=>$q("SELECT oi.item_name,SUM(oi.quantity) qty,SUM(oi.line_total) revenue FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE o.status='paid' AND o.payment_method<>'sandbox' AND DATE(o.created_at) BETWEEN ? AND ? GROUP BY oi.item_name ORDER BY qty DESC LIMIT 10"),
+            'payments'=>$q("SELECT payment_method,COUNT(*) orders,SUM(total) revenue FROM orders WHERE status='paid' AND payment_method<>'sandbox' AND DATE(created_at) BETWEEN ? AND ? GROUP BY payment_method"),
+            'hours'=>$q("SELECT HOUR(created_at) hour,COUNT(*) orders,SUM(total) revenue FROM orders WHERE status='paid' AND payment_method<>'sandbox' AND DATE(created_at) BETWEEN ? AND ? GROUP BY HOUR(created_at) ORDER BY hour"),
             'cancelled'=>$q("SELECT COUNT(*) orders,COALESCE(SUM(total),0) value FROM orders WHERE status='cancelled' AND DATE(created_at) BETWEEN ? AND ?")[0],
         ];
     }
     public function report(string $from,string $to):array {
-        $s=$this->db->prepare("SELECT DATE(created_at) day,COUNT(*) orders,SUM(total) revenue,SUM(estimated_cost) cost, SUM(total-estimated_cost) gross_profit FROM orders WHERE status='paid' AND DATE(created_at) BETWEEN ? AND ? GROUP BY DATE(created_at) ORDER BY day DESC");$s->execute([$from,$to]);return $s->fetchAll();
+        $s=$this->db->prepare("SELECT DATE(created_at) day,COUNT(*) orders,SUM(total) revenue,SUM(estimated_cost) cost, SUM(total-estimated_cost) gross_profit FROM orders WHERE status='paid' AND payment_method<>'sandbox' AND DATE(created_at) BETWEEN ? AND ? GROUP BY DATE(created_at) ORDER BY day DESC");$s->execute([$from,$to]);return $s->fetchAll();
     }
 }

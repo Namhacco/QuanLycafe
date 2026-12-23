@@ -48,6 +48,8 @@ export function Receipt({order, settings}: {order: Order; settings: Settings}) {
       {Number(order.discount) > 0 && line('Giảm giá', `−${money(order.discount)}`)}
       <div className="ln t"><span>TỔNG</span><span>{money(order.total)}</span></div>
       {line('Thanh toán', PAYMENT_LABEL[order.payment_method])}
+      {order.transfer_reference && line('Mã GD (đã đối soát)', order.transfer_reference)}
+      {order.payment_method === 'sandbox' && <div className="c">— ĐƠN DEMO · KHÔNG TÍNH DOANH THU —</div>}
       {order.cash_received != null && line('Khách đưa', money(order.cash_received))}
       {order.cash_received != null && line('Thối lại', money(Number(order.cash_received) - Number(order.total)))}
       {order.note && <div>Ghi chú: {order.note}</div>}

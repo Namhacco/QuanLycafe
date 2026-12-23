@@ -81,15 +81,15 @@ try {
         case 'me':respond(['user'=>$current,'settings'=>$svc->settings()]);
         case 'overview':
             $stats=$svc->dashboard($cashier?$me:null);$stats['scope']=$cashier?'mine':'store';
-            $stats['gross_profit_today']=$owner?$db->query("SELECT COALESCE(SUM(total-estimated_cost),0) FROM orders WHERE status='paid' AND DATE(created_at)=CURDATE()")->fetchColumn():null;
-            $stats['top_items']=$db->query("SELECT oi.item_name, SUM(oi.quantity) qty FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE o.status='paid' GROUP BY oi.item_name ORDER BY qty DESC LIMIT 5")->fetchAll();
+            $stats['gross_profit_today']=$owner?$db->query("SELECT COALESCE(SUM(total-estimated_cost),0) FROM orders WHERE status='paid' AND payment_method<>'sandbox' AND DATE(created_at)=CURDATE()")->fetchColumn():null;
+            $stats['top_items']=$db->query("SELECT oi.item_name, SUM(oi.quantity) qty FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE o.status='paid' AND o.payment_method<>'sandbox' GROUP BY oi.item_name ORDER BY qty DESC LIMIT 5")->fetchAll();
             $stats['recent']=$hide($stats['recent'],['estimated_cost']);
             $stats['on_shift']=$cashier?[]:$staff->onShift();
             $stats['my_shift']=$staff->openShift($me);
             respond(['stats'=>$stats]);
         case 'tables':
             // last_order_at = latest paid order today at that table (hint that guests may still be there).
-            respond(['items'=>$db->query("SELECT t.*,(SELECT MAX(o.created_at) FROM orders o WHERE o.table_label=t.name AND o.status='paid' AND DATE(o.created_at)=CURDATE()) last_order_at FROM cafe_tables t ORDER BY t.area,t.name")->fetchAll()]);
+            respond(['items'=>$db->query("SELECT t.*,(SELECT MAX(o.created_at) FROM orders o WHERE o.table_label=t.name AND o.status='paid' AND o.payment_method<>'sandbox' AND DATE(o.created_at)=CURDATE()) last_order_at FROM cafe_tables t ORDER BY t.area,t.name")->fetchAll()]);
         case 'table_save':
             guard('POST');roles($LEAD);$b=body();$name=reqstr($b,'name');$area=reqstr($b,'area')?:'Trong nhà';$seats=(int)($b['seats']??4);
             if($name===''||mb_strlen($name)>30||mb_strlen($area)>60||$seats<1||$seats>30)throw new DomainException('Tên bàn, khu vực hoặc số ghế không hợp lệ.');
@@ -186,7 +186,14 @@ try {
                 $t=$db->prepare('SELECT 1 FROM cafe_tables WHERE name=? AND is_active=1');$t->execute([$table]);
                 if(!$t->fetchColumn())throw new DomainException('Chọn bàn cho đơn uống tại quán.');
             }
-            $id=$svc->createOrder($cart,reqstr($b,'payment_method'),$me,reqstr($b,'note'),[
+            // Every POS checkout carries its own key so a double tap or a network retry never charges twice.
+            if(!isset($b['request_id']))throw new DomainException('Thiếu mã yêu cầu thanh toán (request_id). Tải lại POS.');
+            $method=reqstr($b,'payment_method');$opts=[];
+            if($method==='transfer'){ // a bank transfer is confirmed by a leader against the bank statement
+                roles($LEAD);$opts=['transfer_reference'=>$b['transfer_reference']??null,'transfer_amount'=>$b['transfer_amount']??null];
+            }
+            $id=$svc->createOrder($cart,$method,$me,reqstr($b,'note'),$opts+[
+                'request_id'=>$b['request_id'],
                 'discount'=>optnum($b,'discount')??0,'discount_percent'=>optnum($b,'discount_percent')??0,'discount_reason'=>reqstr($b,'discount_reason'),'bank'=>optnum($b,'bank')??1,'order_type'=>$type,'table_label'=>$table,'cash_received'=>optnum($b,'cash_received')]);
             respond(['ok'=>true,'order'=>$hide([$svc->order($id)],['estimated_cost'])[0]],201);
         case 'orders':
@@ -269,6 +276,7 @@ try {
 } catch(Throwable $e) {
     $status=$e instanceof DomainException||$e instanceof InvalidArgumentException?422:500;
     if($e instanceof PDOException && $e->getCode()==='23000')$status=409;
+    if($e instanceof ConflictException)respond(['error'=>$e->getMessage()],409);
     error_log('[CafeFlow API] '.get_class($e).': '.$e->getMessage());
     respond(['error'=>$status===500?'Không thể xử lý yêu cầu. Kiểm tra cấu hình và nhật ký PHP.':($status===409?'Dữ liệu bị trùng hoặc vi phạm ràng buộc.':$e->getMessage())],$status);
 }
