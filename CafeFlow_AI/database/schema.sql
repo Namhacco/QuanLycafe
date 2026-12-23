@@ -147,3 +147,13 @@ ALTER TABLE inventory_movements MODIFY movement_type ENUM('sale','restock','adju
 -- v9: flat 50k fines — late, or forgot to punch in/out (missed); other fines set by the leader per shift.
 ALTER TABLE attendance ADD COLUMN IF NOT EXISTS missed TINYINT(1) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS fine DECIMAL(12,2) NOT NULL DEFAULT 0;
 UPDATE settings SET setting_value='15' WHERE setting_key='late_step_minutes' AND setting_value='10';
+
+-- ===== v10: POS checkout safety (PAY-05) =====
+-- request_id: one checkout attempt per (cashier, key); a retry returns the same invoice instead of charging twice.
+-- transfer_reference: bank transaction code checked by a leader; one code can settle only one invoice.
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS request_id VARCHAR(64) NULL,
+  ADD COLUMN IF NOT EXISTS request_hash CHAR(64) NULL,
+  ADD COLUMN IF NOT EXISTS transfer_reference VARCHAR(64) NULL,
+  ADD COLUMN IF NOT EXISTS transfer_reconciled TINYINT(1) NOT NULL DEFAULT 0;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_orders_request ON orders(created_by, request_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_orders_transfer_ref ON orders(transfer_reference);

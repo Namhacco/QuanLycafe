@@ -65,7 +65,7 @@ final class InsightService {
         if ($q === '') return 'Hãy nhập câu hỏi về doanh thu, tồn kho, nhập hàng, giờ cao điểm, chi tiêu…';
 
         if ($has('dự báo doanh thu|ngày mai|cuối tuần')) {
-            $r = $one("SELECT AVG(t) avg FROM (SELECT DATE(created_at) d, SUM(total) t FROM orders WHERE status='paid' AND created_at >= CURDATE() - INTERVAL 28 DAY
+            $r = $one("SELECT AVG(t) avg FROM (SELECT DATE(created_at) d, SUM(total) t FROM orders WHERE status='paid' AND payment_method<>'sandbox' AND created_at >= CURDATE() - INTERVAL 28 DAY
                 AND DAYOFWEEK(created_at)=DAYOFWEEK(CURDATE() + INTERVAL 1 DAY) GROUP BY d) x");
             return 'Dự báo doanh thu ngày mai (trung bình cùng thứ trong 4 tuần qua): ' . $m($r['avg'] ?? 0) . '. Chỉ là ước tính, chưa tính sự kiện hoặc thời tiết.';
         }
@@ -78,23 +78,23 @@ final class InsightService {
             return "Nguyên liệu cần chú ý (dự báo theo mức dùng 14 ngày):\n" . implode("\n", $lines);
         }
         if ($has('cao điểm|đông khách|giờ nào|khung giờ')) {
-            $h = $all("SELECT HOUR(created_at) h, COUNT(*) n, SUM(total) t FROM orders WHERE status='paid' AND created_at >= CURDATE() - INTERVAL 14 DAY GROUP BY h ORDER BY n DESC LIMIT 3");
+            $h = $all("SELECT HOUR(created_at) h, COUNT(*) n, SUM(total) t FROM orders WHERE status='paid' AND payment_method<>'sandbox' AND created_at >= CURDATE() - INTERVAL 14 DAY GROUP BY h ORDER BY n DESC LIMIT 3");
             return $h ? 'Giờ đông khách nhất 14 ngày qua: ' . implode('; ', array_map(fn($x) => $x['h'] . 'h–' . ($x['h'] + 1) . 'h (' . $x['n'] . ' đơn, ' . $m($x['t']) . ')', $h)) . '. Nên xếp thêm người vào các khung này.' : 'Chưa đủ dữ liệu đơn hàng.';
         }
         if ($has('so sánh|tuần này|tuần trước|tăng|giảm doanh')) {
             $w = $one("SELECT COALESCE(SUM(CASE WHEN created_at >= CURDATE() - INTERVAL 6 DAY THEN total END),0) now_, COALESCE(SUM(CASE WHEN created_at < CURDATE() - INTERVAL 6 DAY THEN total END),0) prev
-                FROM orders WHERE status='paid' AND created_at >= CURDATE() - INTERVAL 13 DAY");
+                FROM orders WHERE status='paid' AND payment_method<>'sandbox' AND created_at >= CURDATE() - INTERVAL 13 DAY");
             $pct = (float)$w['prev'] > 0 ? round(((float)$w['now_'] - (float)$w['prev']) / (float)$w['prev'] * 100, 1) : null;
             return '7 ngày gần nhất: ' . $m($w['now_']) . '; 7 ngày trước đó: ' . $m($w['prev']) . ($pct === null ? '.' : ' (' . ($pct >= 0 ? 'tăng ' : 'giảm ') . abs($pct) . '%).');
         }
         if ($has('bán chạy|bán chậm|món nào|món bán|top')) {
-            $top = $all("SELECT oi.item_name, SUM(oi.quantity) n FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE o.status='paid' AND o.created_at >= CURDATE() - INTERVAL 6 DAY GROUP BY oi.item_name ORDER BY n DESC");
-            $slow = $all("SELECT m.name FROM menu_items m WHERE m.is_active=1 AND m.id NOT IN (SELECT oi.menu_item_id FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE o.status='paid' AND o.created_at >= CURDATE() - INTERVAL 6 DAY AND oi.menu_item_id IS NOT NULL)");
+            $top = $all("SELECT oi.item_name, SUM(oi.quantity) n FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE o.status='paid' AND o.payment_method<>'sandbox' AND o.created_at >= CURDATE() - INTERVAL 6 DAY GROUP BY oi.item_name ORDER BY n DESC");
+            $slow = $all("SELECT m.name FROM menu_items m WHERE m.is_active=1 AND m.id NOT IN (SELECT oi.menu_item_id FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE o.status='paid' AND o.payment_method<>'sandbox' AND o.created_at >= CURDATE() - INTERVAL 6 DAY AND oi.menu_item_id IS NOT NULL)");
             return 'Bán chạy 7 ngày: ' . (implode(', ', array_map(fn($x) => $x['item_name'] . ' (' . $x['n'] . ')', array_slice($top, 0, 5))) ?: 'chưa có') . '.'
                 . ($slow ? "\nKhông bán được ly nào 7 ngày qua: " . implode(', ', array_column($slow, 'name')) . ' — cân nhắc khuyến mãi hoặc bỏ khỏi menu.' : '');
         }
         if ($has('giảm giá|bill|cổ đông|hủy')) {
-            $d = $one("SELECT COUNT(*) n, COALESCE(SUM(discount),0) s FROM orders WHERE status='paid' AND discount>0 AND DATE(created_at)=CURDATE()");
+            $d = $one("SELECT COUNT(*) n, COALESCE(SUM(discount),0) s FROM orders WHERE status='paid' AND payment_method<>'sandbox' AND discount>0 AND DATE(created_at)=CURDATE()");
             $c = $one("SELECT COUNT(*) n, COALESCE(SUM(total),0) s FROM orders WHERE status='cancelled' AND DATE(created_at)=CURDATE()");
             return "Hôm nay có {$d['n']} bill giảm giá (tổng giảm " . $m($d['s']) . ") và {$c['n']} bill hủy (" . $m($c['s']) . '). Xem chi tiết ở Báo cáo ca.';
         }
@@ -109,15 +109,15 @@ final class InsightService {
         }
         if ($has('lãi|lợi nhuận')) {
             if (!$this->owner) return 'Thông tin lãi chỉ chủ quán xem được.';
-            return 'Lãi gộp ước tính hôm nay: ' . $m($one("SELECT COALESCE(SUM(total-estimated_cost),0) p FROM orders WHERE status='paid' AND DATE(created_at)=CURDATE()")['p']) . '. Chưa trừ mặt bằng, lương, điện nước.';
+            return 'Lãi gộp ước tính hôm nay: ' . $m($one("SELECT COALESCE(SUM(total-estimated_cost),0) p FROM orders WHERE status='paid' AND payment_method<>'sandbox' AND DATE(created_at)=CURDATE()")['p']) . '. Chưa trừ mặt bằng, lương, điện nước.';
         }
         if ($has('món|menu|thực đơn|giá')) {
             $a = $all('SELECT name, price FROM menu_items WHERE is_active=1 ORDER BY name LIMIT 15');
             return $a ? 'Món đang bán: ' . implode('; ', array_map(fn($x) => $x['name'] . ' ' . $m($x['price']), $a)) . '.' : 'Chưa có món đang bán.';
         }
         if ($has('doanh thu|bán được|hôm nay|tổng quan|tình hình')) {
-            $t = $one("SELECT COUNT(*) n, COALESCE(SUM(total),0) s, COALESCE(AVG(total),0) a FROM orders WHERE status='paid' AND DATE(created_at)=CURDATE()");
-            $y = $one("SELECT COALESCE(SUM(total),0) s FROM orders WHERE status='paid' AND DATE(created_at)=CURDATE() - INTERVAL 1 DAY");
+            $t = $one("SELECT COUNT(*) n, COALESCE(SUM(total),0) s, COALESCE(AVG(total),0) a FROM orders WHERE status='paid' AND payment_method<>'sandbox' AND DATE(created_at)=CURDATE()");
+            $y = $one("SELECT COALESCE(SUM(total),0) s FROM orders WHERE status='paid' AND payment_method<>'sandbox' AND DATE(created_at)=CURDATE() - INTERVAL 1 DAY");
             $low = count(array_filter($this->forecast(), fn($x) => in_array($x['status'], ['out', 'low'], true)));
             return "Hôm nay: {$t['n']} hóa đơn, doanh thu " . $m($t['s']) . ' (hôm qua ' . $m($y['s']) . '), trung bình ' . $m($t['a']) . '/hóa đơn.'
                 . ($low ? "\n$low nguyên liệu cần nhập ngay — hỏi “Cần nhập hàng gì?” để xem chi tiết." : "\nKho đang đủ hàng.");

@@ -40,14 +40,14 @@ final class DailyService {
 
     public function report(string $day): array {
         $q = function (string $sql) use ($day): array { $s = $this->db->prepare($sql); $s->execute([$day]); return $s->fetchAll(); };
-        $paid = "FROM orders o WHERE o.status='paid' AND DATE(o.created_at)=?";
+        $paid = "FROM orders o WHERE o.status='paid' AND o.payment_method<>'sandbox' AND DATE(o.created_at)=?";
         $sum = $q("SELECT COUNT(*) orders, COALESCE(SUM(total),0) revenue, COALESCE(SUM(discount),0) discount,
             COALESCE(SUM(CASE WHEN payment_method='cash' THEN total END),0) cash,
             COALESCE(SUM(CASE WHEN payment_method='transfer' AND COALESCE(bank,1)=1 THEN total END),0) bank1,
             COALESCE(SUM(CASE WHEN payment_method='transfer' AND bank=2 THEN total END),0) bank2,
             COALESCE(SUM(CASE WHEN payment_method='sandbox' THEN total END),0) other $paid")[0];
         $bills = $q("SELECT o.id, o.order_code, o.table_label, o.order_type, o.subtotal, o.discount, o.discount_percent, o.discount_reason, o.note, u.full_name
-            FROM orders o JOIN users u ON u.id=o.created_by WHERE o.status='paid' AND o.discount>0 AND DATE(o.created_at)=? ORDER BY o.id");
+            FROM orders o JOIN users u ON u.id=o.created_by WHERE o.status='paid' AND o.payment_method<>'sandbox' AND o.discount>0 AND DATE(o.created_at)=? ORDER BY o.id");
         $cancelled = $q("SELECT o.id, o.order_code, o.total, o.cancel_reason FROM orders o WHERE o.status='cancelled' AND DATE(o.created_at)=? ORDER BY o.id");
         $expenses = $this->expenses($day);
         $saved = $q('SELECT d.*, u.full_name closed_by_name FROM daily_reports d JOIN users u ON u.id=d.closed_by WHERE d.day=?')[0] ?? null;
@@ -75,7 +75,7 @@ final class DailyService {
     public function ownerSummary(string $month, array $payroll): array {
         [$from, $to] = StaffService::range($month);
         $q = function (string $sql) use ($from, $to): array { $s = $this->db->prepare($sql); $s->execute([$from, $to]); return $s->fetchAll(); };
-        $in = "o.status='paid' AND o.created_at >= ? AND o.created_at < ?";
+        $in = "o.status='paid' AND o.payment_method<>'sandbox' AND o.created_at >= ? AND o.created_at < ?";
         $t = $q("SELECT COUNT(*) bills, COALESCE(SUM(COALESCE(o.subtotal,o.total)),0) gross, COALESCE(SUM(o.discount),0) discount, COALESCE(SUM(o.total),0) revenue,
             COALESCE(SUM(o.estimated_cost),0) cost, COALESCE(SUM(CASE WHEN o.payment_method='cash' THEN o.total END),0) cash,
             COALESCE(SUM(CASE WHEN o.payment_method='transfer' THEN o.total END),0) transfer FROM orders o WHERE $in")[0];
@@ -90,7 +90,7 @@ final class DailyService {
         $top = $q("SELECT oi.item_name, SUM(oi.quantity) qty, SUM(oi.line_total) revenue FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE $in GROUP BY oi.item_name ORDER BY qty DESC, revenue DESC LIMIT 10");
         // Best seller (by cups) of each of the last 12 months.
         $s = $this->db->prepare("SELECT DATE_FORMAT(o.created_at,'%Y-%m') month, oi.item_name, SUM(oi.quantity) qty, SUM(oi.line_total) revenue
-            FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE o.status='paid' AND o.created_at >= ? AND o.created_at < ? GROUP BY month, oi.item_name ORDER BY month DESC, qty DESC");
+            FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE o.status='paid' AND o.payment_method<>'sandbox' AND o.created_at >= ? AND o.created_at < ? GROUP BY month, oi.item_name ORDER BY month DESC, qty DESC");
         $s->execute([date('Y-m-01', strtotime("$month-01 -11 months")), $to]);
         $best = [];
         foreach ($s->fetchAll() as $r) {
@@ -122,7 +122,7 @@ final class DailyService {
                 SUM(CASE WHEN o.payment_method='transfer' AND COALESCE(o.bank,1)=1 THEN o.total ELSE 0 END) b1,
                 SUM(CASE WHEN o.payment_method='transfer' AND o.bank=2 THEN o.total ELSE 0 END) b2,
                 SUM(CASE WHEN o.payment_method='sandbox' THEN o.total ELSE 0 END) other, SUM(o.estimated_cost) cost
-                FROM orders o WHERE o.status='paid' AND $in GROUP BY d") as $r) $days[$r['d']] = $r;
+                FROM orders o WHERE o.status='paid' AND o.payment_method<>'sandbox' AND $in GROUP BY d") as $r) $days[$r['d']] = $r;
         $cancel = array_column($q("SELECT DATE(o.created_at) d, COUNT(*) n FROM orders o WHERE o.status='cancelled' AND $in GROUP BY d"), 'n', 'd');
         $exp = []; foreach ($q("SELECT day d, SUM(CASE WHEN source='ket' THEN amount ELSE 0 END) ket, SUM(CASE WHEN source='du_phong' THEN amount ELSE 0 END) dp
                 FROM expenses WHERE day >= DATE(?) AND day < DATE(?) GROUP BY day") as $r) $exp[$r['d']] = $r;
@@ -154,12 +154,12 @@ final class DailyService {
         $sheet[] = $total;
 
         $bills = [['Ngày', 'Giờ', 'Số bill', 'Bàn', '% giảm', 'Tiền món', 'Giảm', 'Thu', 'Lý do', 'Nhân viên', 'Ghi chú']];
-        foreach ($q("SELECT o.*, u.full_name FROM orders o JOIN users u ON u.id=o.created_by WHERE o.status='paid' AND o.discount>0 AND $in ORDER BY o.id") as $b)
+        foreach ($q("SELECT o.*, u.full_name FROM orders o JOIN users u ON u.id=o.created_by WHERE o.status='paid' AND o.payment_method<>'sandbox' AND o.discount>0 AND $in ORDER BY o.id") as $b)
             $bills[] = [date('d/m/Y', strtotime($b['created_at'])), substr($b['created_at'], 11, 5), str_pad((string)$b['id'], 6, '0', STR_PAD_LEFT), $b['table_label'] ?: 'Mang đi',
                 (int)$b['discount_percent'], (float)$b['subtotal'], (float)$b['discount'], (float)$b['total'], (string)$b['discount_reason'], $b['full_name'], (string)$b['note']];
 
         $items = [['Món', 'Số ly', 'Doanh thu (trước giảm giá)', '% doanh thu']];
-        $rows = $q("SELECT oi.item_name, SUM(oi.quantity) n, SUM(oi.line_total) t FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE o.status='paid' AND $in GROUP BY oi.item_name ORDER BY t DESC");
+        $rows = $q("SELECT oi.item_name, SUM(oi.quantity) n, SUM(oi.line_total) t FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE o.status='paid' AND o.payment_method<>'sandbox' AND $in GROUP BY oi.item_name ORDER BY t DESC");
         $all = array_sum(array_column($rows, 't')) ?: 1;
         foreach ($rows as $r) $items[] = [$r['item_name'], (int)$r['n'], (float)$r['t'], round((float)$r['t'] / $all * 100, 1)];
 
@@ -168,7 +168,7 @@ final class DailyService {
             $spent[] = [date('d/m/Y', strtotime($e['day'])), $e['source'] === 'ket' ? 'Tiền két' : 'Quỹ dự phòng', $e['description'], (float)$e['amount'], $e['full_name']];
 
         $hours = [['Khung giờ', 'Số bill', 'Doanh thu', 'TB / bill']];
-        foreach ($q("SELECT HOUR(o.created_at) h, COUNT(*) n, SUM(o.total) t FROM orders o WHERE o.status='paid' AND $in GROUP BY h ORDER BY h") as $h)
+        foreach ($q("SELECT HOUR(o.created_at) h, COUNT(*) n, SUM(o.total) t FROM orders o WHERE o.status='paid' AND o.payment_method<>'sandbox' AND $in GROUP BY h ORDER BY h") as $h)
             $hours[] = [sprintf('%02d:00–%02d:00', $h['h'], $h['h'] + 1), (int)$h['n'], (float)$h['t'], round((float)$h['t'] / (int)$h['n'])];
 
         return Xlsx::build([
